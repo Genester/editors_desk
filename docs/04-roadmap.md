@@ -122,7 +122,7 @@ These need product decisions; defaults below are what the docs currently assume.
 
 | # | Question | Current assumption | Impact if changed |
 | --- | --- | --- | --- |
-| Q1 | Do we ship with no AI provider configured (BYO key), or bundle a proxy/credits? | BYO key; app works offline except AI actions | Onboarding, cost model, privacy story, backend surface |
+| Q1 | Do we ship with no AI provider configured (BYO key), or bundle a proxy/credits? | **Resolved (2026-12-15): BYO key.** No bundled proxy or credits; the app is fully functional without a provider except for AI actions. | — |
 | Q2 | Default OCR: local Tesseract, or a vision LLM? | Tesseract default, vision optional | Install size, quality, offline capability |
 | Q3 | Default transcription: local Whisper, or cloud? | Configurable; local recommended for privacy | Setup effort, speed, image size |
 | Q4 | Which PDF export engine: Typst, headless Chromium, or Pandoc? | Evaluate Typst first | Dependency size, fidelity, CI complexity |
@@ -140,5 +140,5 @@ These need product decisions; defaults below are what the docs currently assume.
 
 ## Next step
 
-Confirm the open questions that affect Phase 1–2 (Q1, Q2, Q3, Q5, Q6, Q12), then
-start Phase 1 with the schema and upload pipeline.
+Q1 is resolved (BYO key). Confirm the remaining questions that affect Phase 1–3
+(Q2/Q3, Q5, Q6, Q12, Q13), then start Phase 1 with the schema and upload pipeline.

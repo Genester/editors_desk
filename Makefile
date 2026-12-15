@@ -9,13 +9,14 @@ BACKEND_PORT ?= 8080
 FRONTEND_PORT ?= 5173
 
 .PHONY: help install dev dev-backend dev-frontend check build test test-backend test-frontend lint fmt clean \
-        setup-whisper package backup restore docker-build docker-up docker-down \
+        setup-whisper package backup restore docker-build docker-up docker-up-whisper docker-down \
         docker-logs e2e
 
 WHISPER_DIR ?= $(HOME)/.local/share/editors-desk/tools/whisper
 WHISPER_MODEL ?= ggml-base.en.bin
 DATA_DIR ?= $(HOME)/.local/share/editors-desk
 BACKUP_DIR ?= $(HOME)/.local/share/editors-desk-backups
+DOCKER_TARGET ?= runtime
 # Keep in sync with @playwright/test in frontend/package.json.
 PLAYWRIGHT_IMAGE ?= mcr.microsoft.com/playwright:v1.66.0-noble
 
@@ -99,11 +100,14 @@ restore: ## Restore a backup: make restore BACKUP=path/to/backup.tar.gz
 	tar -xzf $(BACKUP) -C "$(dir $(DATA_DIR))"
 	@echo "Restored to $(DATA_DIR)"
 
-docker-build: ## Build the container image
-	docker compose build
+docker-build: ## Build the container image (DOCKER_TARGET=runtime by default)
+	DOCKER_TARGET=$(DOCKER_TARGET) docker compose build
 
 docker-up: ## Build and start the single-container app on :8080
-	docker compose up -d --build
+	DOCKER_TARGET=$(DOCKER_TARGET) docker compose up -d --build
+
+docker-up-whisper: ## Build/start the app with bundled Whisper (base.en, larger image)
+	DOCKER_TARGET=runtime-whisper docker compose up -d --build
 
 docker-down: ## Stop the stack and remove containers
 	docker compose down

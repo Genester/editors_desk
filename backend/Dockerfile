@@ -28,10 +28,38 @@ COPY backend/migrations ./migrations
 COPY --from=ui /ui/dist ./static
 RUN touch src/main.rs && cargo build --release --features embed-ui
 
+# ---- whisper.cpp (optional, target runtime-whisper) ----
+FROM debian:trixie-slim AS whisper
+ARG WHISPER_VERSION=v1.9.6
+ARG WHISPER_MODEL=ggml-base.en.bin
+# Checksum for ggml-base.en.bin; update it if WHISPER_MODEL is overridden.
+ARG WHISPER_MODEL_SHA256=a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        build-essential ca-certificates cmake curl git \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+RUN git clone --depth 1 --branch "$WHISPER_VERSION" \
+        https://github.com/ggml-org/whisper.cpp.git .
+RUN cmake -B build -S . \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_SHARED_LIBS=OFF \
+        -DWHISPER_BUILD_TESTS=OFF \
+        -DWHISPER_BUILD_SERVER=OFF \
+    && cmake --build build --config Release -j"$(nproc)" --target whisper-cli
+
+RUN mkdir -p /opt/whisper \
+    && cp build/bin/whisper-cli /opt/whisper/whisper-cli \
+    && curl -fsSL -o "/opt/whisper/${WHISPER_MODEL}" \
+        "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${WHISPER_MODEL}" \
+    && echo "${WHISPER_MODEL_SHA256}  /opt/whisper/${WHISPER_MODEL}" | sha256sum -c -
+
 # ---- runtime ----
 # Match the builder's Debian release (rust:1.100-slim is trixie) so the binary's
 # glibc requirement is satisfied.
-FROM debian:trixie-slim
+FROM debian:trixie-slim AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl libgomp1 libstdc++6 \
     && rm -rf /var/lib/apt/lists/* \
@@ -52,3 +80,9 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD curl -fsS http://127.0.0.1:8080/api/health || exit 1
 
 CMD ["backend"]
+
+# ---- runtime with bundled local Whisper (target runtime-whisper) ----
+FROM runtime AS runtime-whisper
+COPY --from=whisper /opt/whisper /opt/whisper
+ENV WHISPER_BIN=/opt/whisper/whisper-cli \
+    WHISPER_MODEL=/opt/whisper/ggml-base.en.bin

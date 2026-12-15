@@ -151,6 +151,11 @@ document).
   produces a single executable (serve with `HOST=0.0.0.0`).
 - `docker compose up -d --build` runs one container that serves the UI and the
   API on `:8080` with data in a named volume (`editors_data`).
+- Local audio transcription is not in the default (slim) image. Use
+  `make docker-up-whisper` to build the `runtime-whisper` target, which bundles
+  whisper.cpp v1.9.6 and the `ggml-base.en.bin` model (about 280 MB and several
+  extra build minutes). The image sets `WHISPER_BIN`/`WHISPER_MODEL`; override
+  them to mount your own binary/model instead.
 - Back up the data directory while the server is stopped:
 
   ```sh
@@ -169,6 +174,7 @@ make lint       # clippy (-D warnings) + oxlint
 make build      # release binary + production frontend bundle
 make package    # single binary with the embedded UI
 make docker-up  # build and start the single-container app on :8080
+make docker-up-whisper  # same, with local Whisper bundled
 make e2e        # Playwright smoke suite in Docker against the app container
 ```
 

@@ -5,6 +5,7 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      target: ${DOCKER_TARGET:-runtime}
     environment:
       HOST: 0.0.0.0
       PORT: "8080"

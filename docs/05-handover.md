@@ -93,7 +93,9 @@ provider-agnostic (BYO key), and every destructive AI action is snapshotted.
   hashed assets, SPA fallback, 404s, upload/extraction, draft + citation,
   MD/DOCX/PDF exports, snapshots, restart persistence, volume ownership. Fixed
   a builder/runtime glibc mismatch (runtime moved to `debian:trixie-slim` to
-  match `rust:1.100-slim`).
+  match `rust:1.100-slim`). The opt-in `runtime-whisper` image bundles
+  whisper.cpp v1.9.6 + `ggml-base.en.bin`; the JFK sample transcribed correctly
+  (11 s audio → 20 s wall time on this arm64 CPU, `duration_ms` stored).
 - Verified manually: packaged binary (UI/assets/SPA fallback/404), backup/restore
   round-trip, real Whisper transcription, Vite proxy, `make check/test/lint`.
 - `cargo fmt --check`, clippy (`-D warnings`, also with `embed-ui`) clean.
@@ -167,8 +169,8 @@ Makefile                dev/check/test/package/backup/restore/docker
 - **Scanned PDFs** — no OCR fallback when a PDF has no text layer (clear error
   instead).
 - **Audio gaps** — no diarization, no remote duration enforcement, no automatic
-  conversion fallback if decoding fails, base.en default not validated (only
-  tiny.en tested).
+  conversion fallback if decoding fails, base.en is now validated in Docker but
+  multilingual models/model selection are not exposed in the UI.
 - **Export gaps** — citations are omitted from exports (provenance lives in
   attributes); no templates; no image/table export; no inline source markers.
 - **Publishing integrations** — WordPress/Ghost/CMS export not implemented.
@@ -257,10 +259,12 @@ Makefile                dev/check/test/package/backup/restore/docker
 
 ### H. Deployment and operations
 
-- Docker image verified manually on arm64; amd64 image, CI builds, and whisper-in-
-  container are untested.
-- No compose profile/volume wiring for local Whisper (`WHISPER_BIN`/model mount);
-  audio in Docker reports “not installed” until configured (next task).
+- Docker image verified manually on arm64; amd64 image, CI builds, and registry
+  publishing are untested.
+- Local Whisper is opt-in (`DOCKER_TARGET=runtime-whisper` / `make
+  docker-up-whisper`): it bundles whisper.cpp v1.9.6 + `ggml-base.en.bin`, adds
+  roughly 280 MB to the image and several build minutes. Only base.en is baked
+  in; other models need a rebuild or mounted `WHISPER_BIN`/`WHISPER_MODEL`.
 - No systemd service, TLS termination, reverse proxy, or upgrade procedure.
 - No CI/CD, image registry, versioning, or release artifacts.
 - `make package` requires `cmake`/model only for audio; the binary itself is
@@ -283,8 +287,10 @@ Makefile                dev/check/test/package/backup/restore/docker
 
 ### P0 — Pilot readiness (1–2 sessions)
 1. ~~Build and test the Docker image (`make docker-up`), including data volume
-   permissions and health check~~ **Done** (arm64; glibc mismatch fixed). Still
-   to do: add a whisper mount/profile and verify audio inside the container.
+   permissions and health check~~ **Done** (arm64; glibc mismatch fixed).
+   ~~Add a whisper mount/profile and verify audio inside the container~~ **Done**
+   via the `runtime-whisper` target (`make docker-up-whisper`), validated with
+   the JFK sample.
 2. **Add CI**: GitHub Actions for `make check`, `make test`, clippy/fmt, frontend
    build, Docker build, and Playwright (issue #1).
 3. ~~Playwright smoke suite (issue #1)~~ **Done** — 3 tests, `make e2e`. Still to
@@ -321,9 +327,10 @@ Makefile                dev/check/test/package/backup/restore/docker
   `mcr.microsoft.com/playwright:v1.66.0-noble`, which has arm64 images), so the
   host still does not need Chromium libraries. Keep the image tag in sync with
   `@playwright/test` in `frontend/package.json`.
-- `cmake` is not installed system-wide. Whisper was built in `/tmp/opencode/whisper`
-  with a downloaded cmake; `make setup-whisper` documents the real setup path.
-  (That temp build is gone; whisper-in-Docker is the next task.)
+- `cmake` is not installed system-wide, so host Whisper setup
+  (`make setup-whisper`) still needs it. Whisper-in-Docker avoids that: build
+  the opt-in image with `make docker-up-whisper` (bundled whisper.cpp v1.9.6 +
+  `ggml-base.en.bin`, verified with the JFK sample).
 - Debug linking is memory-hungry; use `CARGO_BUILD_JOBS=1 make test-backend` if
   the linker is OOM-killed.
 - Data dir: `~/.local/share/editors-desk` (SQLite + originals + `secrets.json`).
@@ -335,8 +342,9 @@ make dev                 # backend :8080 + Vite :5173
 make check && make test  # typecheck + 25 backend + 17 frontend tests
 make e2e                 # Playwright smoke suite in Docker (needs app container)
 make package             # single binary with embedded UI
-make docker-up           # single container on :8080
-make setup-whisper       # whisper.cpp + base.en model (host)
+make docker-up           # slim single container on :8080
+make docker-up-whisper   # single container with local Whisper bundled
+make setup-whisper       # whisper.cpp + base.en model (host, needs cmake)
 make backup              # tar of the data directory
 ```
 
@@ -357,6 +365,6 @@ make backup              # tar of the data directory
 - [x] Confirm the Docker daemon and build the image.
 - [x] Run the Playwright smoke suite (`make e2e`).
 - [ ] Open GitHub issue #1 and wire Playwright into CI.
-- [ ] Add whisper-in-Docker (compose profile/mount) and verify audio.
+- [x] Add whisper-in-Docker and verify audio (`make docker-up-whisper`).
 - [ ] Run one real AI provider through organize → generate → rewrite.
 - [ ] Schedule the pilot and prepare the runbook/consent text.

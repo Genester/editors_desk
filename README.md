@@ -19,7 +19,11 @@ Phase 1 (ingestion) and Phase 2 (media) are implemented:
 - [x] Audio transcription with local Whisper (remote audio API pluggable)
 - [x] Provider settings, API-key storage, cloud-processing consent
 - [x] Source previews (text/image/audio), retry, delete, original download
-- [ ] Draft editor, AI writing actions, exports (Phases 3–5)
+- [x] Provenance-aware draft editor (Tiptap): headings, lists, quotes, code, links
+- [x] Autosave, undo/redo, word count, source insertion and citation chips
+- [x] Per-block origin/source overrides and unresolved-citation handling
+- [x] Markdown export and copy-to-clipboard
+- [ ] AI writing actions, DOCX/PDF exports (Phases 4–5)
 
 ## Layout
 
@@ -110,6 +114,8 @@ stopped.
 | `GET` | `/api/sources/{id}/file` | Original file |
 | `GET` | `/api/sources/{id}/extraction` | Extracted text |
 | `POST` | `/api/sources/{id}/retry` | Retry failed extraction |
+| `GET/PUT` | `/api/documents/{id}/draft` | Load / autosave the draft |
+| `GET` | `/api/documents/{id}/export/markdown` | Markdown download |
 | `GET` | `/api/settings/providers` | Provider profiles (keys redacted) |
 | `PUT/DELETE` | `/api/settings/providers/{capability}` | Configure/remove a provider |
 | `POST` | `/api/settings/providers/{capability}/test` | Test provider / Whisper status |

@@ -554,3 +554,274 @@ button:disabled {
     border-color: #334155;
   }
 }
+
+.editor-shell {
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid #e5e7eb;
+  background: #fafafa;
+}
+
+.toolbar-button {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.toolbar-button:hover {
+  background: #f3f4f6;
+}
+
+.toolbar-button.active {
+  background: #dbeafe;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.toolbar-spacer {
+  flex: 1;
+}
+
+.editor-body {
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.ProseMirror {
+  min-height: 240px;
+  padding-left: 3rem;
+  outline: none;
+  line-height: 1.65;
+}
+
+.ProseMirror > * + * {
+  margin-top: 0.75em;
+}
+
+.ProseMirror h2 {
+  margin: 1rem 0 0.4rem;
+  font-size: 1.35rem;
+}
+
+.ProseMirror h3 {
+  margin: 0.9rem 0 0.3rem;
+  font-size: 1.1rem;
+}
+
+.ProseMirror blockquote {
+  margin-left: 0;
+  padding-left: 1rem;
+  border-left: 3px solid #d1d5db;
+  color: #4b5563;
+}
+
+.ProseMirror pre {
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #e5e7eb;
+  overflow: auto;
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+}
+
+.ProseMirror code {
+  padding: 0.1rem 0.3rem;
+  border-radius: 4px;
+  background: #f3f4f6;
+  font-family: ui-monospace, monospace;
+  font-size: 0.9em;
+}
+
+.ProseMirror pre code {
+  padding: 0;
+  background: none;
+}
+
+.ProseMirror ul,
+.ProseMirror ol {
+  padding-left: 1.4rem;
+}
+
+.ProseMirror a {
+  color: #2563eb;
+}
+
+.ProseMirror > [data-origin='source'] {
+  position: relative;
+}
+
+.ProseMirror > [data-origin='source']::before {
+  content: attr(data-source-label);
+  position: absolute;
+  left: -2.9rem;
+  top: 0.1rem;
+  color: #2563eb;
+  font-family: ui-monospace, monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: #9ca3af;
+  pointer-events: none;
+}
+
+.editor-status {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.4rem 0.75rem;
+  border-top: 1px solid #f3f4f6;
+  background: #fcfcfd;
+  font-size: 0.75rem;
+}
+
+.save-state.saving {
+  color: #92400e;
+}
+
+.save-state.dirty {
+  color: #b45309;
+}
+
+.save-state.error {
+  color: #b91c1c;
+}
+
+.save-state.saved,
+.save-state.idle {
+  color: #047857;
+}
+
+.provenance-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  border-top: 1px solid #e5e7eb;
+  background: #fafafa;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.chip {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 0.35rem;
+  border: 1px solid #d1d5db;
+  border-radius: 999px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.chip.active {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.chip.unresolved {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #b91c1c;
+  cursor: default;
+}
+
+.badge.new {
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.badge.source {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.badge.ai {
+  background: #ede9fe;
+  color: #6d28d4;
+}
+
+@media (max-width: 760px) {
+  .ProseMirror {
+    padding-left: 2rem;
+  }
+
+  .ProseMirror > [data-origin='source']::before {
+    left: -2rem;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .editor-shell {
+    background: #0f172a;
+    border-color: #1e293b;
+  }
+
+  .editor-toolbar {
+    background: #111827;
+    border-color: #1e293b;
+  }
+
+  .toolbar-button:hover {
+    background: #1e293b;
+  }
+
+  .toolbar-button.active {
+    background: #1e3a8a;
+    border-color: #1d4ed8;
+    color: #dbeafe;
+  }
+
+  .editor-status,
+  .provenance-bar {
+    background: #111827;
+    border-color: #1e293b;
+  }
+
+  .ProseMirror blockquote {
+    border-color: #334155;
+    color: #cbd5e1;
+  }
+
+  .ProseMirror code {
+    background: #1e293b;
+  }
+
+  .chip {
+    background: #111827;
+    border-color: #334155;
+  }
+
+  .chip.active {
+    background: #2563eb;
+    border-color: #2563eb;
+  }
+}

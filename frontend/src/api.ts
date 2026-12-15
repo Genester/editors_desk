@@ -175,3 +175,61 @@ export function testProvider(capability: ProviderView['capability']): Promise<Te
 export function getMediaStatus(): Promise<MediaStatus> {
   return request('/api/settings/media')
 }
+
+export type BlockSourceRef = {
+  seq_no: number
+  resolved: boolean
+}
+
+export type DraftBlock = {
+  id: string
+  position: number
+  block_type: string
+  content: Record<string, unknown>
+  origin: 'new' | 'source' | 'ai'
+  sources: BlockSourceRef[]
+}
+
+export type Draft = {
+  version_id: string | null
+  updated_at: string | null
+  blocks: DraftBlock[]
+}
+
+export type DraftBlockInput = {
+  id: string
+  block_type: string
+  content: Record<string, unknown>
+  origin: string
+  sources: number[]
+}
+
+export function getDraft(documentId: string): Promise<Draft> {
+  return request(`/api/documents/${documentId}/draft`)
+}
+
+export function saveDraft(
+  documentId: string,
+  blocks: DraftBlockInput[],
+): Promise<Draft> {
+  return request(`/api/documents/${documentId}/draft`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ blocks }),
+  })
+}
+
+export async function exportMarkdown(documentId: string): Promise<Blob> {
+  const response = await fetch(`/api/documents/${documentId}/export/markdown`)
+  if (!response.ok) {
+    let message = `Export failed (HTTP ${response.status})`
+    try {
+      const body = (await response.json()) as { error?: { message?: string } }
+      if (body.error?.message) message = body.error.message
+    } catch {
+      // keep the generic message
+    }
+    throw new Error(message)
+  }
+  return response.blob()
+}

@@ -47,6 +47,11 @@ fn json_request(method: &str, uri: &str, body: Value) -> Request<Body> {
         .unwrap()
 }
 
+async fn text(response: axum::response::Response) -> String {
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
 async fn json(response: axum::response::Response) -> Value {
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     serde_json::from_slice(&bytes).unwrap()
@@ -298,6 +303,112 @@ async fn image_upload_without_provider_fails_clearly() {
         "unexpected error: {}",
         source["error"]
     );
+}
+
+#[tokio::test]
+async fn draft_autosave_and_markdown_export() {
+    let (state, _dir) = setup().await;
+    let id = create_document(&state, "My article").await;
+
+    let response = upload(&state, &id, "notes.txt", "text/plain", b"From notes.").await;
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    let sources = json(response).await;
+    let source_id = sources[0]["id"].as_str().unwrap().to_string();
+    assert_eq!(wait_for_source(&state, &source_id).await["status"], "ready");
+
+    let payload = json!({
+        "blocks": [
+            {
+                "id": "block-1",
+                "block_type": "heading",
+                "content": {
+                    "type": "heading",
+                    "attrs": { "level": 1 },
+                    "content": [ { "type": "text", "text": "My article" } ]
+                },
+                "origin": "new",
+                "sources": []
+            },
+            {
+                "id": "block-2",
+                "block_type": "paragraph",
+                "content": {
+                    "type": "paragraph",
+                    "content": [ { "type": "text", "text": "From notes." } ]
+                },
+                "origin": "source",
+                "sources": [1]
+            }
+        ]
+    });
+
+    let response = router(state.clone())
+        .oneshot(json_request(
+            "PUT",
+            &format!("/api/documents/{id}/draft"),
+            payload,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let saved = json(response).await;
+    assert_eq!(saved["blocks"].as_array().unwrap().len(), 2);
+    assert_eq!(saved["blocks"][1]["sources"][0]["seq_no"], 1);
+    assert_eq!(saved["blocks"][1]["sources"][0]["resolved"], true);
+
+    let response = router(state.clone())
+        .oneshot(get(&format!("/api/documents/{id}/draft")))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let draft = json(response).await;
+    assert_eq!(draft["blocks"][0]["id"], "block-1");
+
+    let response = router(state.clone())
+        .oneshot(get(&format!("/api/documents/{id}/export/markdown")))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CONTENT_TYPE],
+        "text/markdown; charset=utf-8"
+    );
+    assert_eq!(text(response).await, "# My article\n\nFrom notes.\n");
+
+    let response = router(state.clone())
+        .oneshot(delete(&format!("/api/sources/{source_id}")))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    let response = router(state.clone())
+        .oneshot(get(&format!("/api/documents/{id}/draft")))
+        .await
+        .unwrap();
+    let draft = json(response).await;
+    assert_eq!(draft["blocks"][1]["sources"][0]["resolved"], false);
+}
+
+#[tokio::test]
+async fn draft_rejects_duplicate_block_ids() {
+    let (state, _dir) = setup().await;
+    let id = create_document(&state, "Article").await;
+
+    let response = router(state)
+        .oneshot(json_request(
+            "PUT",
+            &format!("/api/documents/{id}/draft"),
+            json!({
+                "blocks": [
+                    { "id": "same", "block_type": "paragraph", "content": { "type": "paragraph" }, "origin": "new", "sources": [] },
+                    { "id": "same", "block_type": "paragraph", "content": { "type": "paragraph" }, "origin": "new", "sources": [] }
+                ]
+            }),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

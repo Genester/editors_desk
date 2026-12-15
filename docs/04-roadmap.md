@@ -24,7 +24,15 @@
     decoded and resampled to 16 kHz in Rust), plus an OpenAI-compatible remote
     audio adapter.
   - Settings dialog, image/audio previews, and actionable extraction errors.
-- Next: Phase 3 (draft editor with provenance).
+- Phase 3 implemented:
+  - Tiptap block editor with headings, lists, quotes, code, links, undo/redo.
+  - Per-block provenance attributes (origin + source numbers), citation chips,
+    source insertion, click-to-reveal, and origin/source overrides.
+  - Debounced autosave with save state, word count, and flush on unmount.
+  - Server-side Markdown export from ProseMirror JSON; copy-to-clipboard.
+  - Draft storage (`draft_versions`, `blocks`, `block_sources`) with unresolved
+    citations preserved when a source is deleted.
+- Next: Phase 4 (explicit AI actions: organize, draft generation, grammar/style).
 
 ## Delivery phases
 

@@ -9,6 +9,8 @@ use tower_http::{cors::CorsLayer, trace::TraceLayer};
 use crate::state::AppState;
 
 pub mod documents;
+pub mod draft;
+pub mod export;
 pub mod health;
 pub mod settings;
 pub mod sources;
@@ -55,6 +57,14 @@ pub fn router(state: AppState) -> Router {
         .route("/api/sources/{id}/file", get(sources::file))
         .route("/api/sources/{id}/extraction", get(sources::extraction))
         .route("/api/sources/{id}/retry", post(sources::retry))
+        .route(
+            "/api/documents/{id}/draft",
+            get(draft::get_draft).put(draft::save_draft),
+        )
+        .route(
+            "/api/documents/{id}/export/markdown",
+            get(export::markdown_export),
+        )
         .route("/api/settings/providers", get(settings::list_providers))
         .route(
             "/api/settings/providers/{capability}",

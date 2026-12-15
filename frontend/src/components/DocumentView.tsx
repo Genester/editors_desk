@@ -8,6 +8,7 @@ import {
   type Extraction,
   type Source,
 } from '../api'
+import { DraftEditor, type DraftEditorHandle } from './DraftEditor'
 
 type Props = {
   detail: DocumentDetail
@@ -34,6 +35,7 @@ export function DocumentView({
   const [dragging, setDragging] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const editorRef = useRef<DraftEditorHandle>(null)
 
   useEffect(() => {
     setTitle(detail.document.title)
@@ -60,6 +62,21 @@ export function DocumentView({
     } finally {
       setUploading(false)
     }
+  }
+
+  function handleRevealSource(seqNo: number) {
+    const source = detail.sources.find((item) => item.seq_no === seqNo)
+    if (!source) return
+    setExpandedId(source.id)
+    window.setTimeout(() => {
+      document
+        .getElementById(`source-${source.id}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 50)
+  }
+
+  function handleInsertSource(source: Source, text: string) {
+    editorRef.current?.insertSource(source.seq_no, text)
   }
 
   function commitTitle() {
@@ -127,6 +144,16 @@ export function DocumentView({
         </p>
       </section>
 
+      <DraftEditor
+        key={detail.document.id}
+        ref={editorRef}
+        documentId={detail.document.id}
+        title={detail.document.title}
+        sources={detail.sources}
+        onRevealSource={handleRevealSource}
+        onError={onError}
+      />
+
       <section aria-labelledby="sources-heading">
         <h2 id="sources-heading" className="section-heading">
           Sources <span className="muted">({detail.sources.length})</span>
@@ -149,6 +176,7 @@ export function DocumentView({
                 onRefresh={onRefresh}
                 onError={onError}
                 onOpenSettings={onOpenSettings}
+                onInsert={handleInsertSource}
               />
             ))}
           </ul>
@@ -165,6 +193,7 @@ type SourceItemProps = {
   onRefresh: () => void
   onError: (message: string) => void
   onOpenSettings: () => void
+  onInsert: (source: Source, text: string) => void
 }
 
 function SourceItem({
@@ -174,6 +203,7 @@ function SourceItem({
   onRefresh,
   onError,
   onOpenSettings,
+  onInsert,
 }: SourceItemProps) {
   const [extraction, setExtraction] = useState<Extraction | null>(null)
   const [loading, setLoading] = useState(false)
@@ -210,6 +240,18 @@ function SourceItem({
     }
   }
 
+  async function handleInsert() {
+    setBusy(true)
+    try {
+      const text = extraction?.text ?? (await getExtraction(source.id)).text
+      onInsert(source, text)
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function handleDelete() {
     if (!window.confirm(`Delete source ${source.seq_no} (${source.original_name})?`)) return
     setBusy(true)
@@ -224,7 +266,10 @@ function SourceItem({
   }
 
   return (
-    <li className={`source-card ${expanded ? 'expanded' : ''}`}>
+    <li
+      id={`source-${source.id}`}
+      className={`source-card ${expanded ? 'expanded' : ''}`}
+    >
       <div className="source-row">
         <button type="button" className="source-toggle" onClick={onToggle} aria-expanded={expanded}>
           <span className="source-number">[{source.seq_no}]</span>
@@ -245,6 +290,16 @@ function SourceItem({
           >
             Original
           </a>
+          {source.status === 'ready' ? (
+            <button
+              type="button"
+              className="link small"
+              disabled={busy}
+              onClick={() => void handleInsert()}
+            >
+              Insert
+            </button>
+          ) : null}
           {source.status === 'failed' ? (
             <button type="button" className="link small" disabled={busy} onClick={() => void handleRetry()}>
               Retry

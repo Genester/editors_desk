@@ -1,0 +1,61 @@
+use axum::{
+    Router,
+    extract::DefaultBodyLimit,
+    http::{HeaderValue, Method, header},
+    routing::{get, post},
+};
+use tower_http::{cors::CorsLayer, trace::TraceLayer};
+
+use crate::state::AppState;
+
+pub mod documents;
+pub mod health;
+pub mod sources;
+
+pub fn router(state: AppState) -> Router {
+    let cors = CorsLayer::new()
+        .allow_origin([
+            HeaderValue::from_static("http://localhost:5173"),
+            HeaderValue::from_static("http://127.0.0.1:5173"),
+            HeaderValue::from_static("http://localhost:3000"),
+            HeaderValue::from_static("http://127.0.0.1:3000"),
+        ])
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([header::CONTENT_TYPE, header::ACCEPT]);
+
+    Router::new()
+        .route("/api/health", get(health::health))
+        .route(
+            "/api/documents",
+            get(documents::list).post(documents::create),
+        )
+        .route(
+            "/api/documents/{id}",
+            get(documents::get_one)
+                .patch(documents::rename)
+                .delete(documents::delete_one),
+        )
+        .route(
+            "/api/documents/{id}/sources",
+            get(sources::list).post(sources::upload),
+        )
+        .route(
+            "/api/sources/{id}",
+            get(sources::get_one)
+                .patch(sources::update)
+                .delete(sources::delete_one),
+        )
+        .route("/api/sources/{id}/file", get(sources::file))
+        .route("/api/sources/{id}/extraction", get(sources::extraction))
+        .route("/api/sources/{id}/retry", post(sources::retry))
+        .layer(DefaultBodyLimit::max(25 * 1024 * 1024))
+        .layer(cors)
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}

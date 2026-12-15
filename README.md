@@ -1,35 +1,46 @@
 # editors_desk
 
-A full-stack starter: a **Rust (axum)** API backend and a **React + TypeScript**
-frontend built and served with **Bun**.
+Turn scattered notes into polished writing without losing provenance or your voice.
+A **Rust (axum)** API and a **React + TypeScript** frontend built with **Bun**.
 
-> **Product docs:** see [docs/](docs/README.md) for the vision, functional and
-> non-functional requirements, architecture, and roadmap.
+> **Product docs:** [vision](docs/00-vision.md), [functional](docs/01-functional-requirements.md),
+> [non-functional](docs/02-non-functional-requirements.md), [architecture](docs/03-architecture.md),
+> [roadmap](docs/04-roadmap.md).
+
+## Status
+
+Phase 1 (ingestion and storage) is in progress:
+
+- [x] SQLite schema + migrations, local tenant/user seeded
+- [x] Document create/list/rename/delete
+- [x] Upload with drag-and-drop, size/type validation, SHA-256, stable source numbers
+- [x] Async extraction for text, Markdown, DOCX, and PDF
+- [x] Source previews, retry, delete, original download
+- [ ] Image OCR and audio transcription (Phase 2)
+- [ ] Draft editor, AI actions, exports (Phases 3–5)
 
 ## Layout
 
 ```
 editors_desk/
-├── backend/            # Rust crate (axum + tokio)
-│   ├── Cargo.toml
-│   ├── Dockerfile
-│   └── src/main.rs     # GET /api/health
-├── frontend/           # React + TypeScript + Vite (Bun)
+├── backend/               # Rust crate (axum + sqlx/SQLite)
+│   ├── migrations/        # SQL schema
+│   ├── src/               # config, db, routes, jobs, extraction
+│   ├── tests/             # integration tests
+│   └── Dockerfile
+├── frontend/              # React + TypeScript + Vite (Bun)
 │   ├── src/
-│   ├── Dockerfile
-│   ├── nginx.conf      # serves the SPA, proxies /api to the backend
-│   └── vite.config.ts  # /api proxied to the backend
-├── compose.yaml        # backend + frontend containers
-├── Makefile            # common dev/check/docker tasks
-├── .gitignore
-└── README.md
+│   └── Dockerfile
+├── docs/                  # product and architecture docs
+├── compose.yaml
+└── Makefile
 ```
 
 ## Prerequisites
 
-- [Rust](https://rustup.rs/) (stable toolchain, 2024 edition)
+- [Rust](https://rustup.rs/) (stable, 2024 edition)
 - [Bun](https://bun.sh/) 1.4+
-- Docker + Docker Compose (optional, for the container workflow)
+- Docker + Compose (optional)
 
 ## Development
 
@@ -37,57 +48,53 @@ editors_desk/
 make dev            # backend on :8080 and frontend on :5173 together
 ```
 
-Or run each side separately:
+Or separately:
 
 ```sh
-cd backend && cargo run       # :8080
-cd frontend && bun install && bun run dev   # :5173
+cd backend && cargo run
+cd frontend && bun install && bun run dev
 ```
 
-Open <http://localhost:5173>. The Vite dev server proxies `/api/*` to
-`http://127.0.0.1:8080`, so `fetch('/api/health')` works without CORS setup.
+Open <http://localhost:5173>. Vite proxies `/api` to the backend.
 
 ### Configuration
 
-| Variable | Default     | Used by  |
-| -------- | ----------- | -------- |
-| `HOST`   | `127.0.0.1` | backend  |
-| `PORT`   | `8080`      | backend  |
-| `RUST_LOG` | `info,...` | backend  |
+| Variable | Default | Used by |
+| --- | --- | --- |
+| `HOST` | `127.0.0.1` | backend |
+| `PORT` | `8080` | backend |
+| `EDITORS_DESK_DATA_DIR` | `~/.local/share/editors-desk` (OS data dir) | backend |
+| `MAX_FILE_BYTES` | `20971520` (20 MB) | backend |
+| `MAX_SOURCES_PER_DOCUMENT` | `50` | backend |
+| `MAX_PDF_PAGES` | `300` | backend |
+| `MAX_AUDIO_SECONDS` | `3600` | backend |
+| `RUST_LOG` | `info,...` | backend |
 
-Example:
+Data (SQLite database and originals) lives under `EDITORS_DESK_DATA_DIR`; back it
+up by copying that directory while the server is stopped.
+
+## API (Phase 1)
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/health` | DB/storage/worker status |
+| `GET/POST` | `/api/documents` | List / create documents |
+| `GET/PATCH/DELETE` | `/api/documents/{id}` | Open (with sources) / rename / delete |
+| `GET/POST` | `/api/documents/{id}/sources` | List / upload (multipart field `file`) |
+| `GET/PATCH/DELETE` | `/api/sources/{id}` | Source metadata / include flag / delete |
+| `GET` | `/api/sources/{id}/file` | Original file |
+| `GET` | `/api/sources/{id}/extraction` | Extracted text |
+| `POST` | `/api/sources/{id}/retry` | Retry failed extraction |
+
+Supported uploads: `.txt`, `.md`, `.docx`, `.pdf` (images and audio are accepted by
+the UI's roadmap but return `501` until Phase 2).
+
+## Checks and builds
 
 ```sh
-cd backend
-HOST=0.0.0.0 PORT=3000 cargo run
+make check      # cargo check + TypeScript type-check
+make test       # backend integration + unit tests
+make lint       # clippy (-D warnings) + oxlint
+make build      # release binary + production frontend bundle
+make docker-up  # compose stack (frontend :3000, backend :8080)
 ```
-
-## Make targets
-
-Run `make` (or `make help`) to list everything. The most useful:
-
-| Target         | Description                                          |
-| -------------- | ---------------------------------------------------- |
-| `make dev`     | Run backend and frontend together                     |
-| `make check`   | `cargo check` + TypeScript type-check                 |
-| `make build`   | Release backend binary + production frontend bundle   |
-| `make test`    | Backend tests                                         |
-| `make lint`    | Clippy (warnings denied) + oxlint                     |
-| `make fmt`     | `cargo fmt`                                           |
-| `make clean`   | Remove build artifacts and `node_modules`             |
-| `make docker-up` | Build and start the stack in Docker                 |
-
-## Docker
-
-```sh
-make docker-up      # or: docker compose up -d --build
-```
-
-- Frontend: <http://localhost:3000> (nginx serves the built SPA and proxies `/api` to `backend:8080`)
-- Backend: <http://localhost:8080/api/health>
-
-The backend image is a multi-stage Rust build on `debian:bookworm-slim` running
-as a non-root user with a health check; the frontend image builds with Bun and
-serves static files from nginx.
-
-Stop with `make docker-down`.

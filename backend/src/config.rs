@@ -1,0 +1,57 @@
+use std::path::PathBuf;
+
+/// Runtime configuration, resolved from environment variables with local-first
+/// defaults. Limits are deliberately small for v1 and can be raised per install.
+#[derive(Clone, Debug)]
+pub struct Config {
+    pub data_dir: PathBuf,
+    pub host: String,
+    pub port: u16,
+    pub max_file_bytes: u64,
+    pub max_sources_per_document: i64,
+    pub max_pdf_pages: u32,
+    pub max_audio_seconds: u32,
+}
+
+impl Config {
+    pub fn from_env() -> Self {
+        Self {
+            data_dir: std::env::var("EDITORS_DESK_DATA_DIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| default_data_dir()),
+            host: std::env::var("HOST").unwrap_or_else(|_| "127.0.0.1".to_string()),
+            port: env_parse("PORT", 8080),
+            max_file_bytes: env_parse("MAX_FILE_BYTES", 20 * 1024 * 1024),
+            max_sources_per_document: env_parse("MAX_SOURCES_PER_DOCUMENT", 50),
+            max_pdf_pages: env_parse("MAX_PDF_PAGES", 300),
+            max_audio_seconds: env_parse("MAX_AUDIO_SECONDS", 3600),
+        }
+    }
+
+    /// Test helper: same defaults, but a caller-provided data directory.
+    pub fn for_test(data_dir: PathBuf) -> Self {
+        let mut config = Self::from_env();
+        config.data_dir = data_dir;
+        config
+    }
+
+    pub fn db_path(&self) -> PathBuf {
+        self.data_dir.join("editors-desk.db")
+    }
+}
+
+fn default_data_dir() -> PathBuf {
+    dirs::data_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("editors-desk")
+}
+
+fn env_parse<T>(key: &str, default: T) -> T
+where
+    T: std::str::FromStr,
+{
+    std::env::var(key)
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(default)
+}

@@ -1,51 +1,197 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import './App.css'
-
-type Health = {
-  status: string
-  service: string
-  version: string
-}
+import {
+  createDocument,
+  deleteDocument,
+  getDocument,
+  getHealth,
+  listDocuments,
+  renameDocument,
+  type DocumentDetail,
+  type DocumentSummary,
+  type Health,
+} from './api'
+import { DocumentView } from './components/DocumentView'
 
 function App() {
+  const [documents, setDocuments] = useState<DocumentSummary[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [detail, setDetail] = useState<DocumentDetail | null>(null)
   const [health, setHealth] = useState<Health | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    fetch('/api/health')
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        return res.json() as Promise<Health>
-      })
-      .then(setHealth)
-      .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : String(err)),
-      )
+  const handleError = useCallback((message: string) => setError(message), [])
+
+  const loadDocuments = useCallback(async () => {
+    try {
+      const next = await listDocuments()
+      setDocuments(next)
+      setSelectedId((current) => current ?? next[0]?.id ?? null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
+  const loadDetail = useCallback(async (id: string) => {
+    try {
+      setDetail(await getDocument(id))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadDocuments()
+    getHealth()
+      .then(setHealth)
+      .catch(() => setHealth(null))
+  }, [loadDocuments])
+
+  useEffect(() => {
+    if (selectedId) {
+      setDetail(null)
+      void loadDetail(selectedId)
+    } else {
+      setDetail(null)
+    }
+  }, [selectedId, loadDetail])
+
+  const hasProcessingSources = detail?.sources.some((source) => source.status === 'processing')
+
+  useEffect(() => {
+    if (!selectedId || !hasProcessingSources) return
+    const timer = window.setInterval(() => {
+      void loadDetail(selectedId)
+    }, 1500)
+    return () => window.clearInterval(timer)
+  }, [selectedId, hasProcessingSources, loadDetail])
+
+  async function handleCreate() {
+    try {
+      const document = await createDocument()
+      setDocuments((current) => [document, ...current])
+      setSelectedId(document.id)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  async function handleRename(id: string, title: string) {
+    const trimmed = title.trim()
+    if (!trimmed) return
+    try {
+      const updated = await renameDocument(id, trimmed)
+      setDocuments((current) =>
+        current.map((document) => (document.id === id ? { ...document, ...updated } : document)),
+      )
+      setDetail((current) =>
+        current && current.document.id === id
+          ? { ...current, document: { ...current.document, ...updated } }
+          : current,
+      )
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  async function handleDeleteDocument(id: string) {
+    if (!window.confirm('Delete this document and all of its sources? This cannot be undone.')) {
+      return
+    }
+    try {
+      await deleteDocument(id)
+      const remaining = documents.filter((document) => document.id !== id)
+      setDocuments(remaining)
+      if (selectedId === id) {
+        setSelectedId(remaining[0]?.id ?? null)
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
   return (
-    <main>
-      <h1>Editors Desk</h1>
-      <p className="subtitle">React + TypeScript (Bun) frontend, Rust (axum) backend.</p>
+    <div className="app">
+      <aside className="sidebar">
+        <div className="brand">
+          <h1>Editors Desk</h1>
+          <p>Notes in. Voice intact. Sources traceable.</p>
+        </div>
 
-      <section className="card">
-        <h2>Backend health</h2>
-        {health ? (
-          <p className="ok">
-            {health.status} — {health.service} v{health.version}
-          </p>
-        ) : error ? (
-          <p className="error">Unreachable: {error}</p>
+        <button type="button" className="primary" onClick={handleCreate}>
+          New document
+        </button>
+
+        <nav aria-label="Documents" className="document-list">
+          {loading ? (
+            <p className="muted">Loading…</p>
+          ) : documents.length === 0 ? (
+            <p className="muted">No documents yet.</p>
+          ) : (
+            documents.map((document) => (
+              <button
+                type="button"
+                key={document.id}
+                className={`document-item ${document.id === selectedId ? 'active' : ''}`}
+                onClick={() => setSelectedId(document.id)}
+              >
+                <span className="document-title">{document.title}</span>
+                <span className="muted small">
+                  {document.source_count} source{document.source_count === 1 ? '' : 's'}
+                </span>
+              </button>
+            ))
+          )}
+        </nav>
+
+        <footer className="status">
+          {health ? (
+            <span className={health.status === 'ok' ? 'ok' : 'error'}>
+              backend {health.status} · v{health.version}
+            </span>
+          ) : (
+            <span className="error">backend unreachable</span>
+          )}
+        </footer>
+      </aside>
+
+      <main className="main">
+        {error ? (
+          <div className="banner error" role="alert">
+            <span>{error}</span>
+            <button type="button" className="link" onClick={() => setError(null)}>
+              Dismiss
+            </button>
+          </div>
+        ) : null}
+
+        {!selectedId ? (
+          <div className="empty">
+            <h2>Start with your notes</h2>
+            <p>Create a document, then drop in text, Markdown, DOCX, or PDF files.</p>
+            <button type="button" className="primary" onClick={handleCreate}>
+              Create your first document
+            </button>
+          </div>
+        ) : !detail ? (
+          <p className="muted">Opening document…</p>
         ) : (
-          <p>Checking…</p>
+          <DocumentView
+            detail={detail}
+            onRename={handleRename}
+            onDeleteDocument={handleDeleteDocument}
+            onRefresh={() => {
+              if (selectedId) void loadDetail(selectedId)
+              void loadDocuments()
+            }}
+            onError={handleError}
+          />
         )}
-      </section>
-
-      <p className="hint">
-        Edit <code>src/App.tsx</code> to get started. API requests to{' '}
-        <code>/api</code> are proxied to the backend on port 8080.
-      </p>
-    </main>
+      </main>
+    </div>
   )
 }
 

@@ -1,0 +1,283 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  deleteSource,
+  getExtraction,
+  retrySource,
+  uploadSource,
+  type DocumentDetail,
+  type Extraction,
+  type Source,
+} from '../api'
+
+type Props = {
+  detail: DocumentDetail
+  onRename: (id: string, title: string) => Promise<void>
+  onDeleteDocument: (id: string) => Promise<void>
+  onRefresh: () => void
+  onError: (message: string) => void
+}
+
+const ACCEPTED = '.txt,.md,.markdown,.docx,.pdf'
+
+export function DocumentView({
+  detail,
+  onRename,
+  onDeleteDocument,
+  onRefresh,
+  onError,
+}: Props) {
+  const [title, setTitle] = useState(detail.document.title)
+  const [uploading, setUploading] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    setTitle(detail.document.title)
+  }, [detail.document.title])
+
+  useEffect(() => {
+    if (expandedId && !detail.sources.some((source) => source.id === expandedId)) {
+      setExpandedId(null)
+    }
+  }, [detail.sources, expandedId])
+
+  async function handleFiles(files: FileList | File[]) {
+    const list = Array.from(files)
+    if (list.length === 0) return
+
+    setUploading(true)
+    try {
+      for (const file of list) {
+        await uploadSource(detail.document.id, file)
+      }
+      onRefresh()
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  function commitTitle() {
+    if (title.trim() && title.trim() !== detail.document.title) {
+      void onRename(detail.document.id, title)
+    } else {
+      setTitle(detail.document.title)
+    }
+  }
+
+  return (
+    <article className="document-view">
+      <header className="document-header">
+        <input
+          className="title-input"
+          value={title}
+          aria-label="Document title"
+          onChange={(event) => setTitle(event.target.value)}
+          onBlur={commitTitle}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur()
+          }}
+        />
+        <button
+          type="button"
+          className="danger ghost"
+          onClick={() => void onDeleteDocument(detail.document.id)}
+        >
+          Delete document
+        </button>
+      </header>
+
+      <section
+        className={`dropzone ${dragging ? 'dragging' : ''} ${uploading ? 'busy' : ''}`}
+        onDragOver={(event) => {
+          event.preventDefault()
+          setDragging(true)
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          event.preventDefault()
+          setDragging(false)
+          void handleFiles(event.dataTransfer.files)
+        }}
+      >
+        <input
+          ref={inputRef}
+          type="file"
+          accept={ACCEPTED}
+          multiple
+          className="visually-hidden"
+          onChange={(event) => {
+            if (event.target.files) void handleFiles(event.target.files)
+            event.target.value = ''
+          }}
+        />
+        <p>
+          <strong>{uploading ? 'Uploading…' : 'Drop notes here'}</strong> or{' '}
+          <button type="button" className="link" onClick={() => inputRef.current?.click()}>
+            choose files
+          </button>
+        </p>
+        <p className="muted small">
+          Text, Markdown, DOCX, and PDF · up to 20 MB each. Images and audio arrive in
+          Phase 2.
+        </p>
+      </section>
+
+      <section aria-labelledby="sources-heading">
+        <h2 id="sources-heading" className="section-heading">
+          Sources <span className="muted">({detail.sources.length})</span>
+        </h2>
+
+        {detail.sources.length === 0 ? (
+          <p className="muted">
+            No sources yet. Each upload gets a number and stays linked to the draft.
+          </p>
+        ) : (
+          <ul className="source-list">
+            {detail.sources.map((source) => (
+              <SourceItem
+                key={source.id}
+                source={source}
+                expanded={source.id === expandedId}
+                onToggle={() =>
+                  setExpandedId((current) => (current === source.id ? null : source.id))
+                }
+                onRefresh={onRefresh}
+                onError={onError}
+              />
+            ))}
+          </ul>
+        )}
+      </section>
+    </article>
+  )
+}
+
+type SourceItemProps = {
+  source: Source
+  expanded: boolean
+  onToggle: () => void
+  onRefresh: () => void
+  onError: (message: string) => void
+}
+
+function SourceItem({ source, expanded, onToggle, onRefresh, onError }: SourceItemProps) {
+  const [extraction, setExtraction] = useState<Extraction | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!expanded || source.status !== 'ready' || extraction) return
+    let cancelled = false
+    setLoading(true)
+    getExtraction(source.id)
+      .then((result) => {
+        if (!cancelled) setExtraction(result)
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) onError(error instanceof Error ? error.message : String(error))
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [expanded, source.status, source.id, extraction, onError])
+
+  async function handleRetry() {
+    setBusy(true)
+    try {
+      await retrySource(source.id)
+      onRefresh()
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleDelete() {
+    if (!window.confirm(`Delete source ${source.seq_no} (${source.original_name})?`)) return
+    setBusy(true)
+    try {
+      await deleteSource(source.id)
+      onRefresh()
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <li className={`source-card ${expanded ? 'expanded' : ''}`}>
+      <div className="source-row">
+        <button type="button" className="source-toggle" onClick={onToggle} aria-expanded={expanded}>
+          <span className="source-number">[{source.seq_no}]</span>
+          <span className="source-name">{source.original_name}</span>
+          <span className="muted small">
+            {source.kind} · {formatBytes(source.size_bytes)}
+          </span>
+          <StatusBadge status={source.status} />
+        </button>
+
+        <div className="source-actions">
+          <a
+            className="link small"
+            href={`/api/sources/${source.id}/file`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Original
+          </a>
+          {source.status === 'failed' ? (
+            <button type="button" className="link small" disabled={busy} onClick={() => void handleRetry()}>
+              Retry
+            </button>
+          ) : null}
+          <button type="button" className="link small danger" disabled={busy} onClick={() => void handleDelete()}>
+            Delete
+          </button>
+        </div>
+      </div>
+
+      {source.status === 'failed' && source.error ? (
+        <p className="error small source-error">{source.error}</p>
+      ) : null}
+
+      {expanded ? (
+        <div className="source-detail">
+          {source.status === 'processing' ? (
+            <p className="muted">Extracting text…</p>
+          ) : loading ? (
+            <p className="muted">Loading text…</p>
+          ) : extraction ? (
+            <>
+              <p className="muted small">
+                Extracted via {extraction.method} · {extraction.text.length} characters
+              </p>
+              <pre className="extracted">{extraction.text}</pre>
+            </>
+          ) : source.status === 'ready' ? (
+            <p className="muted">No extracted text available.</p>
+          ) : null}
+        </div>
+      ) : null}
+    </li>
+  )
+}
+
+function StatusBadge({ status }: { status: Source['status'] }) {
+  const label =
+    status === 'ready' ? 'ready' : status === 'processing' ? 'processing' : 'failed'
+  return <span className={`badge ${status}`}>{label}</span>
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}

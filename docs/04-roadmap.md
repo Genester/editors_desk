@@ -4,10 +4,20 @@
 
 ## Current state
 
-- Repository scaffolded: axum backend, React/TS/Bun frontend, Makefile, Docker
-  Compose, health endpoint (`GET /api/health`).
-- Vision, functional, non-functional, and architecture drafts written (this set).
-- Nothing beyond the health check is implemented yet.
+- Phase 0 complete: repo, toolchain, docs, health endpoint, Docker/Make workflow.
+- Phase 1 implemented:
+  - SQLite schema + migrations with seeded local tenant/user.
+  - Document create/list/rename/delete.
+  - Upload (picker + drag-and-drop) for text, Markdown, DOCX, and PDF, with
+    content checks, size limits, SHA-256 checksums, and atomic writes.
+  - Stable per-document source numbering, async extraction jobs, retry/delete,
+    original download, and extracted-text previews.
+  - React UI: document list, upload dropzone, source panel with status polling.
+- Verified: 7 backend tests pass; live smoke test extracted TXT, DOCX, and PDF;
+  Vite proxy and UI shell work.
+- Next: Phase 2 (image OCR via a vision model, local Whisper transcription) or
+  Phase 3 (draft editor with provenance). Image and audio uploads return `501`
+  until Phase 2.
 
 ## Delivery phases
 

@@ -9,6 +9,8 @@ services:
       RUST_LOG: info,editors_desk_backend=debug,tower_http=debug
     ports:
       - "8080:8080"
+    volumes:
+      - editors_data:/data
     restart: unless-stopped
 
   frontend:
@@ -19,3 +21,6 @@ services:
     ports:
       - "3000:80"
     restart: unless-stopped
+
+volumes:
+  editors_data:

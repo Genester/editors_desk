@@ -1,6 +1,14 @@
 # syntax=docker/dockerfile:1
 
-# ---- build ----
+# ---- frontend build ----
+FROM oven/bun:1 AS ui
+WORKDIR /ui
+COPY frontend/package.json frontend/bun.lock ./
+RUN bun install --frozen-lockfile
+COPY frontend/ .
+RUN bun run build
+
+# ---- backend build (with embedded UI) ----
 FROM rust:1.100-slim AS builder
 WORKDIR /app
 
@@ -10,14 +18,15 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # Cache dependency compilation: build with a dummy main, then the real source.
-COPY Cargo.toml Cargo.lock ./
+COPY backend/Cargo.toml backend/Cargo.lock ./
 RUN mkdir -p src && echo 'fn main() {}' > src/main.rs \
     && cargo build --release \
     && rm -rf src
 
-COPY src ./src
-COPY migrations ./migrations
-RUN touch src/main.rs && cargo build --release
+COPY backend/src ./src
+COPY backend/migrations ./migrations
+COPY --from=ui /ui/dist ./static
+RUN touch src/main.rs && cargo build --release --features embed-ui
 
 # ---- runtime ----
 FROM debian:bookworm-slim

@@ -16,7 +16,7 @@ import { DraftEditor, type DraftEditorHandle } from './DraftEditor'
 vi.mock('../api', () => ({
   getDraft: vi.fn(),
   saveDraft: vi.fn(),
-  exportMarkdown: vi.fn(),
+  exportDocument: vi.fn(),
   organizeSources: vi.fn(),
   generateDraft: vi.fn(),
   rewriteBlock: vi.fn(),

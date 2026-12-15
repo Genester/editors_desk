@@ -334,6 +334,7 @@ function SourceItem({
               className="media-preview"
               controls
               src={`/api/sources/${source.id}/file`}
+              aria-label={`Play source ${source.seq_no}: ${source.original_name}`}
             />
           ) : null}
           {source.status === 'processing' ? (

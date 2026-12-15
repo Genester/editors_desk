@@ -15,6 +15,8 @@ pub mod export;
 pub mod health;
 pub mod settings;
 pub mod sources;
+#[cfg(feature = "embed-ui")]
+pub mod ui;
 
 pub fn router(state: AppState) -> Router {
     let cors = CorsLayer::new()
@@ -33,7 +35,7 @@ pub fn router(state: AppState) -> Router {
         ])
         .allow_headers([header::CONTENT_TYPE, header::ACCEPT]);
 
-    Router::new()
+    let router = Router::new()
         .route("/api/health", get(health::health))
         .route(
             "/api/documents",
@@ -66,6 +68,8 @@ pub fn router(state: AppState) -> Router {
             "/api/documents/{id}/export/markdown",
             get(export::markdown_export),
         )
+        .route("/api/documents/{id}/export/docx", get(export::docx_export))
+        .route("/api/documents/{id}/export/pdf", get(export::pdf_export))
         .route(
             "/api/documents/{id}/snapshots",
             get(draft::list_snapshots).post(draft::create_snapshot),
@@ -86,7 +90,12 @@ pub fn router(state: AppState) -> Router {
             "/api/settings/providers/{capability}/test",
             post(settings::test_provider),
         )
-        .route("/api/settings/media", get(settings::media_status))
+        .route("/api/settings/media", get(settings::media_status));
+
+    #[cfg(feature = "embed-ui")]
+    let router = router.fallback(get(ui::serve));
+
+    router
         .layer(DefaultBodyLimit::max(25 * 1024 * 1024))
         .layer(cors)
         .layer(TraceLayer::new_for_http())

@@ -42,7 +42,16 @@
     accept/reject; snapshot before applying.
   - Draft snapshots (create/list/restore) and a History dialog.
   - Chat provider resolution (`chat` → vision → env) with consent enforcement.
-- Next: Phase 5 (DOCX/PDF export, packaging, accessibility pass, pilot).
+- Phase 5 implemented:
+  - DOCX and PDF export (server-side, `docx-rs` / `printpdf` with built-in
+    fonts, simple pagination and wrapping) and optional sources appendix on
+    every export format.
+  - Single-binary packaging (`make package`, `embed-ui` feature) and a
+    single-container compose stack that serves UI + API on :8080.
+  - `make backup` / `make restore` for the data directory.
+  - Accessibility pass: skip link, focus-visible styles, `aria-live` save state,
+    dialog Escape/autofocus, audio labels, reduced-motion support.
+- Remaining: run the pilot with real documents and collect feedback.
 
 ## Delivery phases
 

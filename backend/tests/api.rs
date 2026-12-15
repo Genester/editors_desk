@@ -47,6 +47,16 @@ fn json_request(method: &str, uri: &str, body: Value) -> Request<Body> {
         .unwrap()
 }
 
+async fn bytes(response: axum::response::Response) -> Vec<u8> {
+    response
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes()
+        .to_vec()
+}
+
 async fn text(response: axum::response::Response) -> String {
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     String::from_utf8(bytes.to_vec()).unwrap()
@@ -374,6 +384,38 @@ async fn draft_autosave_and_markdown_export() {
         "text/markdown; charset=utf-8"
     );
     assert_eq!(text(response).await, "# My article\n\nFrom notes.\n");
+
+    let response = router(state.clone())
+        .oneshot(get(&format!(
+            "/api/documents/{id}/export/markdown?append_sources=true"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let markdown = text(response).await;
+    assert!(markdown.contains("## Sources"));
+    assert!(markdown.contains("[1] notes.txt"));
+
+    let response = router(state.clone())
+        .oneshot(get(&format!("/api/documents/{id}/export/docx")))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CONTENT_TYPE],
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    );
+    let docx = bytes(response).await;
+    assert!(docx.starts_with(b"PK"));
+
+    let response = router(state.clone())
+        .oneshot(get(&format!("/api/documents/{id}/export/pdf")))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "application/pdf");
+    let pdf = bytes(response).await;
+    assert!(pdf.starts_with(b"%PDF"));
 
     let response = router(state.clone())
         .oneshot(delete(&format!("/api/sources/{source_id}")))

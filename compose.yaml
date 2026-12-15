@@ -1,25 +1,19 @@
 name: editors-desk
 
 services:
-  backend:
-    build: ./backend
+  app:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     environment:
       HOST: 0.0.0.0
       PORT: "8080"
+      EDITORS_DESK_DATA_DIR: /data
       RUST_LOG: info,editors_desk_backend=debug,tower_http=debug
     ports:
       - "8080:8080"
     volumes:
       - editors_data:/data
-    restart: unless-stopped
-
-  frontend:
-    build: ./frontend
-    depends_on:
-      backend:
-        condition: service_healthy
-    ports:
-      - "3000:80"
     restart: unless-stopped
 
 volumes:

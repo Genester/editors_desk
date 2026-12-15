@@ -117,6 +117,9 @@ function App() {
 
   return (
     <div className="app">
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
       <aside className="sidebar">
         <div className="brand">
           <h1>Editors Desk</h1>
@@ -165,7 +168,7 @@ function App() {
         </footer>
       </aside>
 
-      <main className="main">
+      <main id="main" className="main">
         {error ? (
           <div className="banner error" role="alert">
             <span>{error}</span>

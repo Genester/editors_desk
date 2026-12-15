@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createDocument,
   deleteDocument,
+  exportDocument,
   listDocuments,
   saveProvider,
   uploadSource,
@@ -64,6 +65,16 @@ describe('api client', () => {
     expect(init.method).toBe('POST')
     expect(init.body).toBeInstanceOf(FormData)
     expect((init.body as FormData).get('file')).toBeInstanceOf(File)
+  })
+
+  it('builds export URLs with the appendix flag', async () => {
+    const fetchMock = mockFetch(new Response('pdf', { status: 200 }))
+
+    const blob = await exportDocument('doc-1', 'pdf', true)
+    expect(await blob.text()).toBe('pdf')
+
+    const [url] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('/api/documents/doc-1/export/pdf?append_sources=true')
   })
 
   it('sends provider settings as JSON', async () => {

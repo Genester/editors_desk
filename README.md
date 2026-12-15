@@ -26,7 +26,10 @@ Phase 1 (ingestion) and Phase 2 (media) are implemented:
 - [x] AI actions: organize notes, generate a cited draft, grammar/style rewrites
 - [x] Diff preview with accept/reject, draft snapshots, and snapshot restore
 - [x] Citation validation (unknown source numbers are dropped and reported)
-- [ ] DOCX/PDF exports, packaging, pilot (Phase 5)
+- [x] DOCX and PDF export with an optional sources appendix
+- [x] Single-binary packaging (`make package`) and a one-container Docker image
+- [x] Backup/restore commands
+- [ ] Pilot with real documents (in progress)
 
 ## Layout
 
@@ -38,10 +41,9 @@ editors_desk/
 │   ├── tests/             # integration tests
 │   └── Dockerfile
 ├── frontend/              # React + TypeScript + Vite (Bun)
-│   ├── src/
-│   └── Dockerfile
+│   └── src/
 ├── docs/                  # product and architecture docs
-├── compose.yaml
+├── compose.yaml           # single-container app
 └── Makefile
 ```
 
@@ -115,7 +117,7 @@ configured, otherwise the configured vision provider, otherwise `CHAT_*` /
 first; accepted rewrites also snapshot before applying. Unknown `[n]` citations
 returned by the model are dropped and reported.
 
-## API (Phase 1)
+## API
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -128,7 +130,7 @@ returned by the model are dropped and reported.
 | `GET` | `/api/sources/{id}/extraction` | Extracted text |
 | `POST` | `/api/sources/{id}/retry` | Retry failed extraction |
 | `GET/PUT` | `/api/documents/{id}/draft` | Load / autosave the draft |
-| `GET` | `/api/documents/{id}/export/markdown` | Markdown download |
+| `GET` | `/api/documents/{id}/export/{markdown\|docx\|pdf}?append_sources=` | Export the draft |
 | `POST` | `/api/documents/{id}/ai/organize` | Proposed outline and duplicates |
 | `POST` | `/api/documents/{id}/ai/draft` | Generate a cited draft (snapshots first) |
 | `POST` | `/api/documents/{id}/ai/rewrite` | Grammar/style suggestion for a block |
@@ -143,6 +145,21 @@ Supported uploads: `.txt`, `.md`, `.docx`, `.pdf`, `.png`, `.jpg`, `.jpeg`,
 `.webp`, `.mp3`, `.m4a`, `.wav`, `.ogg`, `.flac` (20 MB/file, 50 sources per
 document).
 
+## Packaging, Docker, and backup
+
+- `make package` builds the frontend, embeds it in the release binary, and
+  produces a single executable (serve with `HOST=0.0.0.0`).
+- `docker compose up -d --build` runs one container that serves the UI and the
+  API on `:8080` with data in a named volume (`editors_data`).
+- Back up the data directory while the server is stopped:
+
+  ```sh
+  make backup                          # writes to ~/.local/share/editors-desk-backups
+  make restore BACKUP=path/to/backup.tar.gz
+  ```
+
+- Override paths with `DATA_DIR` / `BACKUP_DIR`.
+
 ## Checks and builds
 
 ```sh
@@ -150,5 +167,9 @@ make check      # cargo check + TypeScript type-check
 make test       # backend tests + frontend Vitest suite
 make lint       # clippy (-D warnings) + oxlint
 make build      # release binary + production frontend bundle
-make docker-up  # compose stack (frontend :3000, backend :8080)
+make package    # single binary with the embedded UI
+make docker-up  # build and start the single-container app on :8080
 ```
+
+On low-memory machines, parallel linking can be killed by the OOM killer; use
+`CARGO_BUILD_JOBS=1 make test-backend` (or `cargo test -j1`).

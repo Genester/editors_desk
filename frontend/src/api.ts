@@ -219,8 +219,16 @@ export function saveDraft(
   })
 }
 
-export async function exportMarkdown(documentId: string): Promise<Blob> {
-  const response = await fetch(`/api/documents/${documentId}/export/markdown`)
+export type ExportFormat = 'markdown' | 'docx' | 'pdf'
+
+export async function exportDocument(
+  documentId: string,
+  format: ExportFormat,
+  appendSources: boolean,
+): Promise<Blob> {
+  const response = await fetch(
+    `/api/documents/${documentId}/export/${format}?append_sources=${appendSources}`,
+  )
   if (!response.ok) {
     let message = `Export failed (HTTP ${response.status})`
     try {

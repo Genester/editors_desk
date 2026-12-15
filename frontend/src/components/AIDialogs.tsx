@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import type { OrganizeProposal, OutlineSection, SnapshotSummary } from '../api'
 import { wordDiff } from '../lib/wordDiff'
 
@@ -9,6 +9,14 @@ type BackdropProps = {
 }
 
 function Backdrop({ children, labelledBy, onClose }: BackdropProps) {
+  useEffect(() => {
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [onClose])
+
   return (
     <div
       className="dialog-backdrop"
@@ -39,7 +47,7 @@ export function OrganizeDialog({
     <Backdrop labelledBy="organize-title" onClose={onClose}>
       <header className="dialog-header">
         <h2 id="organize-title">Proposed outline</h2>
-        <button type="button" className="link" onClick={onClose}>
+        <button type="button" className="link" onClick={onClose} autoFocus>
           Close
         </button>
       </header>

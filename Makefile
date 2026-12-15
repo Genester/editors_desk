@@ -9,10 +9,13 @@ BACKEND_PORT ?= 8080
 FRONTEND_PORT ?= 5173
 
 .PHONY: help install dev dev-backend dev-frontend check build test test-backend test-frontend lint fmt clean \
-        setup-whisper docker-build docker-up docker-down docker-logs
+        setup-whisper package backup restore docker-build docker-up docker-down \
+        docker-logs
 
 WHISPER_DIR ?= $(HOME)/.local/share/editors-desk/tools/whisper
 WHISPER_MODEL ?= ggml-base.en.bin
+DATA_DIR ?= $(HOME)/.local/share/editors-desk
+BACKUP_DIR ?= $(HOME)/.local/share/editors-desk-backups
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -40,6 +43,14 @@ check: ## Type-check / compile both sides without producing release artifacts
 build: ## Build release backend and production frontend bundle
 	cd backend && cargo build --release
 	cd frontend && bun run build
+
+package: ## Build a single release binary with the embedded UI
+	cd frontend && bun install && bun run build
+	rm -rf backend/static
+	mkdir -p backend/static
+	cp -r frontend/dist/. backend/static/
+	cd backend && cargo build --release --features embed-ui
+	@echo "Single binary: backend/target/release/editors_desk_backend"
 
 test: test-backend test-frontend ## Run backend and frontend tests
 
@@ -71,12 +82,25 @@ setup-whisper: ## Build whisper.cpp and download the base.en model (needs cmake 
 
 clean: ## Remove build artifacts and installed frontend dependencies
 	cd backend && cargo clean
-	rm -rf frontend/dist frontend/node_modules
+	rm -rf frontend/dist frontend/node_modules backend/static
 
-docker-build: ## Build container images
+backup: ## Back up the data directory (stop the server first)
+	@if [ ! -d "$(DATA_DIR)" ]; then echo "No data directory at $(DATA_DIR)"; exit 1; fi
+	@mkdir -p $(BACKUP_DIR)
+	tar -czf $(BACKUP_DIR)/editors-desk-$$(date +%Y%m%d-%H%M%S).tar.gz \
+		-C "$(dir $(DATA_DIR))" "$(notdir $(DATA_DIR))"
+	@echo "Backup written to $(BACKUP_DIR)"
+
+restore: ## Restore a backup: make restore BACKUP=path/to/backup.tar.gz
+	@if [ -z "$(BACKUP)" ]; then echo "usage: make restore BACKUP=path/to/backup.tar.gz"; exit 1; fi
+	@if [ -d "$(DATA_DIR)" ]; then echo "$(DATA_DIR) already exists; move it aside first."; exit 1; fi
+	tar -xzf $(BACKUP) -C "$(dir $(DATA_DIR))"
+	@echo "Restored to $(DATA_DIR)"
+
+docker-build: ## Build the container image
 	docker compose build
 
-docker-up: ## Start the stack in the background (frontend on :3000)
+docker-up: ## Build and start the single-container app on :8080
 	docker compose up -d --build
 
 docker-down: ## Stop the stack and remove containers

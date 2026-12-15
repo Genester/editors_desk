@@ -9,14 +9,18 @@ axum = { version = "0.8.9", features = ["multipart"] }
 base64 = "0.23.1"
 chrono = { version = "0.4.46", features = ["serde"] }
 dirs = "7.0.0"
+docx-rs = "0.4.22"
 hex = "0.4.3"
 hound = "3.5.1"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 infer = "0.22.0"
 lopdf = "0.48.0"
+mime_guess = "2.0.5"
 pdf-extract = "0.12.1"
+printpdf = "0.13.2"
 quick-xml = "0.42.0"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }
+rust-embed = { version = "8.14.0", features = ["mime-guess"], optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
@@ -37,3 +41,6 @@ http-body-util = "0.1.5"
 serde_json = "1.0.157"
 tempfile = "3.27.0"
 tower = { version = "0.5.3", features = ["util"] }
+
+[features]
+embed-ui = ["dep:rust-embed"]

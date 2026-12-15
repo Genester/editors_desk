@@ -29,8 +29,8 @@ flowchart LR
 ```
 
 Single process in v1: the axum server embeds the API and a tokio worker; the SPA
-is served statically (Vite dev server in development, nginx or embedded assets in
-production). External dependencies are limited to the configured AI provider.
+is served statically (Vite dev server in development, embedded assets in the
+release binary). External dependencies are limited to the configured AI provider.
 
 ## 3. Components
 
@@ -223,11 +223,11 @@ data/                                  # default: OS data dir, e.g. ~/.local/sha
 | Mode | Description |
 | --- | --- |
 | Dev | `make dev`: Vite (`:5173`) proxying `/api` to axum (`:8080`). |
-| Local prod | `docker compose up`: nginx serves the built SPA, proxies `/api` to the backend; data volume mounted. |
-| Future | Single binary with embedded assets (`rust-embed`) for non-Docker users; Tauri wrapper later. |
+| Single binary | `make package`: the frontend is embedded via `rust-embed` (`embed-ui` feature) and served by the axum process; SPA fallback to `index.html`. |
+| Docker | `docker compose up -d --build`: one container serves UI + API on `:8080` with data in a named volume. |
 
-The compose stack already exists; a named volume for `data/` and a documented
-backup path are required before pilot use.
+Backups copy the data directory (`make backup` / `make restore`); stop the server
+first so the SQLite file is quiescent.
 
 ## 12. Decisions (ADR log)
 
@@ -241,6 +241,7 @@ backup path are required before pilot use.
 | ADR-006 | Block model with structural provenance (Tiptap/ProseMirror) | Rich editing plus reliable source links and future sentence mapping. |
 | ADR-007 | Explicit AI actions with diff preview | Trust, cost control, and voice preservation. |
 | ADR-008 | Server-side exports (DOCX/PDF) | One implementation; consistent output across clients. |
+| ADR-013 | Embedded UI in the release binary (`rust-embed`) | Single-binary and single-container deployments without nginx. |
 | ADR-009 | No auth, loopback bind in v1 | Matches deployment; auth deferred behind middleware seam. |
 | ADR-010 | OCR via configured vision model | No bundled OCR engine; quality follows the chosen model; consent covers images. |
 | ADR-011 | Local Whisper default for audio | Keeps recordings on-device; remote adapter is a later option. |

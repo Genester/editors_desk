@@ -16,7 +16,7 @@ import {
 } from 'react'
 import {
   createSnapshot,
-  exportMarkdown,
+  exportDocument,
   generateDraft,
   getDraft,
   listSnapshots,
@@ -26,6 +26,7 @@ import {
   saveDraft,
   type Draft,
   type DraftBlockInput,
+  type ExportFormat,
   type OrganizeProposal,
   type OutlineSection,
   type SnapshotSummary,
@@ -151,6 +152,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
   const [wordCount, setWordCount] = useState(0)
   const [selection, setSelection] = useState<SelectionInfo | null>(null)
   const [copied, setCopied] = useState(false)
+  const [appendSources, setAppendSources] = useState(false)
   const [organize, setOrganize] = useState<OrganizeProposal | null>(null)
   const [suggestion, setSuggestion] = useState<{
     original: string
@@ -351,13 +353,14 @@ export const DraftEditor = forwardRef(function DraftEditor(
     editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run()
   }
 
-  async function handleExport() {
+  async function handleExport(format: ExportFormat) {
     try {
-      const blob = await exportMarkdown(documentId)
+      const blob = await exportDocument(documentId, format, appendSources)
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `${title.trim() || 'document'}.md`
+      const extension = format === 'markdown' ? 'md' : format
+      link.download = `${title.trim() || 'document'}.${extension}`
       document.body.appendChild(link)
       link.click()
       link.remove()
@@ -775,8 +778,34 @@ export const DraftEditor = forwardRef(function DraftEditor(
         <button type="button" className="link small" onClick={() => void handleCopy()}>
           {copied ? 'Copied' : 'Copy text'}
         </button>
-        <button type="button" className="link small" onClick={() => void handleExport()}>
-          Export .md
+        <label className="toolbar-check small" title="Append a list of sources">
+          <input
+            type="checkbox"
+            checked={appendSources}
+            onChange={(event) => setAppendSources(event.target.checked)}
+          />
+          sources
+        </label>
+        <button
+          type="button"
+          className="link small"
+          onClick={() => void handleExport('markdown')}
+        >
+          .md
+        </button>
+        <button
+          type="button"
+          className="link small"
+          onClick={() => void handleExport('docx')}
+        >
+          .docx
+        </button>
+        <button
+          type="button"
+          className="link small"
+          onClick={() => void handleExport('pdf')}
+        >
+          .pdf
         </button>
       </div>
 
@@ -785,7 +814,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
       </div>
 
       <div className="editor-status">
-        <span className={`save-state ${status}`}>
+        <span className={`save-state ${status}`} aria-live="polite">
           {status === 'saving'
             ? 'Saving…'
             : status === 'dirty'

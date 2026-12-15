@@ -151,6 +151,7 @@ export function SettingsDialog({ onClose, onError }: Props) {
             <label>
               Base URL
               <input
+                autoFocus
                 value={baseUrl}
                 onChange={(event) => setBaseUrl(event.target.value)}
                 placeholder="https://api.openai.com/v1"

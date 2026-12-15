@@ -8,7 +8,7 @@ export PATH := $(HOME)/.cargo/bin:$(PATH)
 BACKEND_PORT ?= 8080
 FRONTEND_PORT ?= 5173
 
-.PHONY: help install dev dev-backend dev-frontend check build test lint fmt clean \
+.PHONY: help install dev dev-backend dev-frontend check build test test-backend test-frontend lint fmt clean \
         setup-whisper docker-build docker-up docker-down docker-logs
 
 WHISPER_DIR ?= $(HOME)/.local/share/editors-desk/tools/whisper
@@ -41,8 +41,13 @@ build: ## Build release backend and production frontend bundle
 	cd backend && cargo build --release
 	cd frontend && bun run build
 
-test: ## Run backend tests
+test: test-backend test-frontend ## Run backend and frontend tests
+
+test-backend: ## Run Rust unit and integration tests
 	cd backend && cargo test
+
+test-frontend: ## Run frontend component/unit tests with Vitest
+	cd frontend && bun run test
 
 lint: ## Lint backend (clippy) and frontend (oxlint)
 	cd backend && cargo clippy --all-targets -- -D warnings

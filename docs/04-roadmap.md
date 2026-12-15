@@ -32,6 +32,8 @@
   - Server-side Markdown export from ProseMirror JSON; copy-to-clipboard.
   - Draft storage (`draft_versions`, `blocks`, `block_sources`) with unresolved
     citations preserved when a source is deleted.
+- Frontend test harness: Vitest + happy-dom + Testing Library, covering the API
+  client, settings dialog, and the Tiptap provenance/autosave pipeline.
 - Next: Phase 4 (explicit AI actions: organize, draft generation, grammar/style).
 
 ## Delivery phases

@@ -129,7 +129,7 @@ document).
 
 ```sh
 make check      # cargo check + TypeScript type-check
-make test       # backend integration + unit tests
+make test       # backend tests + frontend Vitest suite
 make lint       # clippy (-D warnings) + oxlint
 make build      # release binary + production frontend bundle
 make docker-up  # compose stack (frontend :3000, backend :8080)

@@ -123,22 +123,22 @@ These need product decisions; defaults below are what the docs currently assume.
 | # | Question | Current assumption | Impact if changed |
 | --- | --- | --- | --- |
 | Q1 | Do we ship with no AI provider configured (BYO key), or bundle a proxy/credits? | **Resolved (2026-12-15): BYO key.** No bundled proxy or credits; the app is fully functional without a provider except for AI actions. | — |
-| Q2 | Default OCR: local Tesseract, or a vision LLM? | Tesseract default, vision optional | Install size, quality, offline capability |
-| Q3 | Default transcription: local Whisper, or cloud? | Configurable; local recommended for privacy | Setup effort, speed, image size |
+| Q2 | Default OCR: local Tesseract, or a vision LLM? | **Resolved (2026-12-15): OCR via the configured vision-capable LLM** (standard OpenAI-compatible image input). Tesseract is not a v1 default. | Consent covers images; needs a vision model |
+| Q3 | Default transcription: local Whisper, or cloud? | **Resolved (2026-12-15): local Whisper by default**, with a pluggable remote audio API added later. | Larger install; audio stays on-device by default |
 | Q4 | Which PDF export engine: Typst, headless Chromium, or Pandoc? | Evaluate Typst first | Dependency size, fidelity, CI complexity |
-| Q5 | Are the proposed limits right (50 MB/file, 2 h audio, 100 sources, 500 pages)? | As written, configurable | UX, storage, processing time |
-| Q6 | Where should data live by default, and is a built-in backup UI needed in v1? | OS data dir; documented backup command | Onboarding, support burden |
+| Q5 | Are the proposed limits right (50 MB/file, 2 h audio, 100 sources, 500 pages)? | **Resolved (2026-12-15): smaller caps** — 20 MB/file, 1 h audio, 50 sources/document, 300-page PDFs; configurable. | UX, storage, processing time |
+| Q6 | Where should data live by default, and is a built-in backup UI needed in v1? | **Resolved (2026-12-15): OS app-data dir** (e.g. `~/.local/share/editors-desk`), with a documented CLI backup command; no backup UI in v1. | Onboarding, support burden |
 | Q7 | Should exports include a "Sources" appendix by default? | Off by default, opt-in | Editorial workflow expectations |
 | Q8 | Is soft delete/trash required in v1? | Hard delete with confirmation | Data safety, schema |
 | Q9 | Are draft version snapshots required in v1, or only before AI actions? | Snapshots before AI actions | Storage, editor complexity |
 | Q10 | Is the project open source, and under what license? | Undecided; affects docs and provider defaults | Community, contributions, legal |
 | Q11 | Who are the pilot users and what is the target date? | Not set | Phase 5 scheduling, acceptance |
-| Q12 | Should the app mark user-typed text as "new" automatically or let the user tag it? | Automatic by edit origin | Provenance UX |
-| Q13 | Is a rich-text editor (Tiptap) the right v1, or Markdown-first editing? | Rich text with Markdown export | Editor effort, export fidelity, user expectations |
+| Q12 | Should the app mark user-typed text as "new" automatically or let the user tag it? | **Resolved (2026-12-15): automatic**, with a per-block override to change origin. | Provenance UX |
+| Q13 | Is a rich-text editor (Tiptap) the right v1, or Markdown-first editing? | **Resolved (2026-12-15): Tiptap/ProseMirror rich text** with Markdown export. | Editor effort, export fidelity, user expectations |
 | Q14 | One-shot draft generation or section-by-section? | One-shot with section regenerate (S) | Quality, cost, latency |
 | Q15 | Should duplicate-source detection be v1 (checksum) or later? | v1 checksum dedupe prompt (S) | Storage, UX |
 
 ## Next step
 
-Q1 is resolved (BYO key). Confirm the remaining questions that affect Phase 1–3
-(Q2/Q3, Q5, Q6, Q12, Q13), then start Phase 1 with the schema and upload pipeline.
+Q1, Q2/Q3, Q5, Q6, Q12, and Q13 are resolved. Phase 1 starts with the schema,
+migrations, document CRUD, and the upload/extraction pipeline.

@@ -14,8 +14,8 @@ recorded in the architecture doc.
 | NFR-P-2 | Document open (sources + draft, 100 sources) | < 1.5 s |
 | NFR-P-3 | Upload acknowledgement (file stored, job queued) | < 1 s per 10 MB |
 | NFR-P-4 | Text/Markdown/DOCX extraction | < 5 s per MB of text |
-| NFR-P-5 | OCR | < 15 s per page (local Tesseract baseline) |
-| NFR-P-6 | Transcription | ≤ 0.5× realtime with a local Whisper baseline; cloud dependent |
+| NFR-P-5 | OCR (vision model) | < 20 s per image p95 with a healthy provider; batch-friendly |
+| NFR-P-6 | Transcription (local Whisper) | ≤ 0.5× realtime on a modern laptop; remote API pluggable later |
 | NFR-P-7 | Draft generation (5k words of source) | < 60 s p95 with a healthy cloud provider |
 | NFR-P-8 | API p95 latency for non-AI endpoints | < 200 ms |
 | NFR-P-9 | Memory ceiling for backend during normal use | < 512 MB (excluding model processes) |
@@ -29,7 +29,7 @@ must never wait synchronously on AI or media processing.
 | ID | Requirement |
 | --- | --- |
 | NFR-S-1 | Support at least 200 documents, 100 sources per document, and 10k-word drafts without degradation beyond the targets above. |
-| NFR-S-2 | Support source files up to 50 MB, audio up to 2 hours, and PDFs up to 500 pages (configurable). |
+| NFR-S-2 | Support source files up to 20 MB, audio up to 1 hour, PDFs up to 300 pages, and 50 sources per document (configurable). |
 | NFR-S-3 | Job queue survives restarts; interrupted jobs resume or fail cleanly. |
 | NFR-S-4 | Storage grows linearly with uploads; no full-file copies in the database. |
 | NFR-S-5 | Schema and storage paths carry `tenant_id` so multi-tenant scaling does not require a data migration rewrite. |
@@ -60,6 +60,7 @@ must never wait synchronously on AI or media processing.
 | NFR-PRIV-5 | Deleting a document deletes its files and rows; provide a clear "delete everything" path. |
 | NFR-PRIV-6 | Do not send unrelated sources, document titles, or metadata to providers — only the minimum content required for the action. |
 | NFR-PRIV-7 | Document which provider receives which data, and warn when a provider's retention/training terms are unknown. |
+| NFR-PRIV-8 | Audio is transcribed locally by default and never leaves the device unless the user configures a remote audio provider. Images sent for OCR are covered by the vision provider's consent. |
 
 ## NFR-R — Reliability and data integrity
 

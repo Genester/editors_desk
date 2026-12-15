@@ -56,8 +56,8 @@ reloading the page, all content and source numbering are unchanged.
 | FR-SRC-11 | S | Detect duplicate uploads by checksum and offer to reuse the existing source. |
 | FR-SRC-12 | C | Paste plain text directly as a source. |
 
-**Limits (v1 defaults, configurable):** 50 MB per file, 2 hours of audio, 100
-sources per document. Oversized uploads fail with a clear message.
+**Limits (v1 defaults, configurable):** 20 MB per file, 1 hour of audio, 50
+sources per document, 300-page PDFs. Oversized uploads fail with a clear message.
 
 ### FR-EXT — Extraction, OCR, and transcription
 
@@ -66,12 +66,12 @@ sources per document. Oversized uploads fail with a clear message.
 | FR-EXT-1 | M | Text/Markdown: decode as UTF-8 (fallback: detect encoding) and store as extracted text. |
 | FR-EXT-2 | M | DOCX: extract paragraph text, preserving paragraph breaks; ignore unsupported embeds. |
 | FR-EXT-3 | M | PDF: extract embedded text; if a page has no text layer, flag it as needing OCR. |
-| FR-EXT-4 | M | Images: OCR to text; retain the image for verification. |
-| FR-EXT-5 | M | Audio: transcribe to text with segment timestamps stored for future use. |
+| FR-EXT-4 | M | Images: OCR via the configured vision-capable model; retain the image for verification. |
+| FR-EXT-5 | M | Audio: transcribe locally with Whisper by default, storing segment timestamps; a remote audio API is pluggable later. |
 | FR-EXT-6 | M | Extraction runs asynchronously; the UI stays responsive and shows progress. |
 | FR-EXT-7 | M | Extraction failures do not lose the original; user can retry or delete. |
 | FR-EXT-8 | S | Let the user edit extracted text and mark edits as "corrected"; the original extraction is retained. |
-| FR-EXT-9 | C | OCR confidence indicators per image/page. |
+| FR-EXT-9 | C | Flag illegible or low-confidence regions returned by the vision model. |
 | FR-EXT-10 | C | Speaker separation for multi-speaker audio. |
 
 **Acceptance:** uploading one file of each supported type produces numbered
@@ -85,7 +85,7 @@ its original remains downloadable.
 | FR-EDT-1 | M | Rich-text editor supporting headings, paragraphs, bold/italic, lists, blockquotes, and links. |
 | FR-EDT-2 | M | A source panel shows numbered sources with type, status, and extracted text. |
 | FR-EDT-3 | M | Insert source text into the draft; the inserted block is automatically linked to that source. |
-| FR-EDT-4 | M | Every draft block carries provenance: zero or more source numbers, or an explicit "new" marker. |
+| FR-EDT-4 | M | Every draft block carries provenance: zero or more source numbers, or an explicit "new" marker. User-typed text is marked "new" automatically; the user can override a block's origin. |
 | FR-EDT-5 | M | Clicking a citation/block highlights the corresponding source(s) and can reveal the original passage. |
 | FR-EDT-6 | M | Autosave draft changes (debounced) with visible save state; recover unsaved edits after reload. |
 | FR-EDT-7 | M | Undo/redo for manual edits. |
@@ -97,8 +97,9 @@ its original remains downloadable.
 | FR-EDT-13 | C | Focus mode (hide panels). |
 
 **Acceptance:** text typed by the user is marked "new"; text inserted from source
-2 is marked `[2]`; reloading preserves both; deleting source 2 marks its citations
-as unresolved without altering the draft text.
+2 is marked `[2]`; a block's origin can be overridden; reloading preserves both;
+deleting source 2 marks its citations as unresolved without altering the draft
+text.
 
 ### FR-AI — AI assistance
 

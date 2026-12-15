@@ -40,7 +40,7 @@ production). External dependencies are limited to the configured AI provider.
 | **API** (`backend/`) | REST endpoints, validation, orchestration, static asset serving, provider config. |
 | **Job worker** | In-process tokio tasks claiming rows from the `jobs` table; extraction, OCR, transcription, AI calls. |
 | **Storage** | SQLite for metadata/draft; filesystem for originals and generated exports. |
-| **AI gateway** | Provider-agnostic traits for chat, vision, and transcription; OpenAI-compatible adapter; prompt templates and validation. |
+| **AI gateway** | Provider-agnostic traits for chat, vision, and transcription; OpenAI-compatible adapter for chat/vision; local Whisper adapter for audio; prompt templates and validation. |
 | **Exporters** | Markdown (trivial), DOCX, PDF; run server-side to keep one implementation. |
 
 ## 4. Data model (v1)
@@ -147,9 +147,13 @@ trait AudioProvider  { async fn transcribe(&self, audio: &[u8]) -> Result<Transc
 ```
 
 - **Protocol:** OpenAI-compatible HTTP (`/v1/chat/completions`,
-  `/v1/audio/transcriptions`, vision via image content parts). This covers most
-  cloud APIs and local servers (llama.cpp, Ollama, LM Studio, vLLM, faster-whisper
-  wrappers).
+  `/v1/audio/transcriptions`, vision via image content parts) for cloud and local
+  servers (llama.cpp, Ollama, LM Studio, vLLM, faster-whisper wrappers).
+- **OCR:** uses the configured vision-capable chat model (image content parts), not
+  a bundled OCR engine. Requires a provider with vision support; consent covers
+  sending the image.
+- **Transcription:** local Whisper is the v1 default (audio stays on-device). The
+  `AudioProvider` trait leaves room for an OpenAI-compatible remote adapter later.
 - **Configuration:** per capability, a provider profile with base URL, model,
   key reference, and limits. Defaults: BYO key, no provider configured.
 - **Tasks:** prompt templates live with the backend, versioned, and include
@@ -171,8 +175,9 @@ trait AudioProvider  { async fn transcribe(&self, audio: &[u8]) -> Result<Transc
 1. Stream file to a temp path; enforce size/type limits; compute SHA-256.
 2. Move atomically to `tenants/{t}/documents/{d}/sources/{source_id}/original.ext`.
 3. Insert `sources` row (status `processing`) and a `jobs` row in one transaction.
-4. Worker claims job, selects extractor by sniffed type, writes extraction and
-   segments, sets `ready` (or `failed` + error, keeping the original).
+4. Worker claims job, selects extractor by sniffed type (text, DOCX, PDF, vision
+   OCR, local Whisper), writes extraction and segments, sets `ready` (or `failed`
+   + error, keeping the original).
 
 **AI action**
 
@@ -192,7 +197,7 @@ trait AudioProvider  { async fn transcribe(&self, audio: &[u8]) -> Result<Transc
 ## 9. Storage layout
 
 ```text
-data/                                  # configurable, default under OS data dir
+data/                                  # default: OS data dir, e.g. ~/.local/share/editors-desk
 ├── editors-desk.db                    # SQLite (WAL)
 ├── tenants/local/documents/{doc_id}/
 │   ├── sources/{source_id}/original.{ext}
@@ -229,20 +234,23 @@ backup path are required before pilot use.
 | ID | Decision | Rationale |
 | --- | --- | --- |
 | ADR-001 | Local-first, single user, tenant-ready schema | Ship value now without auth; avoid a rewrite for SaaS. |
-| ADR-002 | SQLite + `sqlx` (proposed) | Zero-ops, transactional, sufficient for single-user scale. |
+| ADR-002 | SQLite + `sqlx` | Zero-ops, transactional, sufficient for single-user scale. |
 | ADR-003 | Files on disk + DB metadata + checksums | Cheap, inspectable, preserves originals. |
 | ADR-004 | OpenAI-compatible provider abstraction | Works with cloud and local servers; no lock-in. |
 | ADR-005 | DB-backed job queue + in-process worker | No Redis/broker; survives restarts; adequate for one user. |
-| ADR-006 | Block model with structural provenance (ProseMirror/Tiptap, proposed) | Rich editing plus reliable source links and future sentence mapping. |
+| ADR-006 | Block model with structural provenance (Tiptap/ProseMirror) | Rich editing plus reliable source links and future sentence mapping. |
 | ADR-007 | Explicit AI actions with diff preview | Trust, cost control, and voice preservation. |
 | ADR-008 | Server-side exports (DOCX/PDF) | One implementation; consistent output across clients. |
 | ADR-009 | No auth, loopback bind in v1 | Matches deployment; auth deferred behind middleware seam. |
+| ADR-010 | OCR via configured vision model | No bundled OCR engine; quality follows the chosen model; consent covers images. |
+| ADR-011 | Local Whisper default for audio | Keeps recordings on-device; remote adapter is a later option. |
+| ADR-012 | OS data dir + CLI backup | Standard location, simple operations; no backup UI in v1. |
 
 ## 13. Known risks
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| Handwriting OCR quality | Poor extraction, user distrust | Show original alongside text; allow corrections; optional vision-model OCR. |
+| Handwriting OCR quality | Poor extraction, user distrust | Show original alongside text; allow corrections; choose a stronger vision model. |
 | Long audio cost/time | Slow or expensive onboarding | Local Whisper option, chunking, progress, caching by checksum. |
 | Model citations unreliable | Broken provenance | Server-side validation, retry/repair prompt, UI flags unresolved links. |
 | Prompt injection via notes | Misbehavior or data exfiltration | Fenced data, no tools, output validation, no secrets in prompts. |

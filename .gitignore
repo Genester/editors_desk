@@ -13,15 +13,16 @@ Thumbs.db
 *.log
 logs/
 
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
+# Rust
+target/
 
-# Node
+# Node / Bun
 node_modules/
+.vite/
 
 # Build output
 dist/
 build/
+
+# TypeScript
+*.tsbuildinfo

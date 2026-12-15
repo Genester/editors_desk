@@ -1,0 +1,47 @@
+#root {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 4rem 1.5rem;
+}
+
+main {
+  text-align: left;
+}
+
+h1 {
+  margin: 0 0 0.25rem;
+  font-size: 2rem;
+}
+
+.subtitle {
+  margin: 0 0 2rem;
+  color: #6b7280;
+}
+
+.card {
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 1.25rem 1.5rem;
+  background: #fafafa;
+}
+
+.card h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.ok {
+  color: #047857;
+  font-family: ui-monospace, monospace;
+}
+
+.error {
+  color: #b91c1c;
+  font-family: ui-monospace, monospace;
+}
+
+.hint {
+  margin-top: 2rem;
+  color: #6b7280;
+  font-size: 0.9rem;
+}

@@ -11,6 +11,8 @@ pub struct Config {
     pub max_sources_per_document: i64,
     pub max_pdf_pages: u32,
     pub max_audio_seconds: u32,
+    pub whisper_bin: Option<PathBuf>,
+    pub whisper_model: Option<PathBuf>,
 }
 
 impl Config {
@@ -25,6 +27,8 @@ impl Config {
             max_sources_per_document: env_parse("MAX_SOURCES_PER_DOCUMENT", 50),
             max_pdf_pages: env_parse("MAX_PDF_PAGES", 300),
             max_audio_seconds: env_parse("MAX_AUDIO_SECONDS", 3600),
+            whisper_bin: std::env::var("WHISPER_BIN").ok().map(PathBuf::from),
+            whisper_model: std::env::var("WHISPER_MODEL").ok().map(PathBuf::from),
         }
     }
 

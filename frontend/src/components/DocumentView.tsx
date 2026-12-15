@@ -15,9 +15,11 @@ type Props = {
   onDeleteDocument: (id: string) => Promise<void>
   onRefresh: () => void
   onError: (message: string) => void
+  onOpenSettings: () => void
 }
 
-const ACCEPTED = '.txt,.md,.markdown,.docx,.pdf'
+const ACCEPTED =
+  '.txt,.md,.markdown,.docx,.pdf,.png,.jpg,.jpeg,.webp,.mp3,.m4a,.wav,.ogg,.flac'
 
 export function DocumentView({
   detail,
@@ -25,6 +27,7 @@ export function DocumentView({
   onDeleteDocument,
   onRefresh,
   onError,
+  onOpenSettings,
 }: Props) {
   const [title, setTitle] = useState(detail.document.title)
   const [uploading, setUploading] = useState(false)
@@ -120,8 +123,7 @@ export function DocumentView({
           </button>
         </p>
         <p className="muted small">
-          Text, Markdown, DOCX, and PDF · up to 20 MB each. Images and audio arrive in
-          Phase 2.
+          Text, Markdown, DOCX, PDF, images, and audio · up to 20 MB each.
         </p>
       </section>
 
@@ -146,6 +148,7 @@ export function DocumentView({
                 }
                 onRefresh={onRefresh}
                 onError={onError}
+                onOpenSettings={onOpenSettings}
               />
             ))}
           </ul>
@@ -161,9 +164,17 @@ type SourceItemProps = {
   onToggle: () => void
   onRefresh: () => void
   onError: (message: string) => void
+  onOpenSettings: () => void
 }
 
-function SourceItem({ source, expanded, onToggle, onRefresh, onError }: SourceItemProps) {
+function SourceItem({
+  source,
+  expanded,
+  onToggle,
+  onRefresh,
+  onError,
+  onOpenSettings,
+}: SourceItemProps) {
   const [extraction, setExtraction] = useState<Extraction | null>(null)
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -220,6 +231,7 @@ function SourceItem({ source, expanded, onToggle, onRefresh, onError }: SourceIt
           <span className="source-name">{source.original_name}</span>
           <span className="muted small">
             {source.kind} · {formatBytes(source.size_bytes)}
+            {source.duration_ms ? ` · ${formatDuration(source.duration_ms)}` : ''}
           </span>
           <StatusBadge status={source.status} />
         </button>
@@ -245,11 +257,30 @@ function SourceItem({ source, expanded, onToggle, onRefresh, onError }: SourceIt
       </div>
 
       {source.status === 'failed' && source.error ? (
-        <p className="error small source-error">{source.error}</p>
+        <div className="source-error">
+          <p className="error small">{source.error}</p>
+          <button type="button" className="link small" onClick={onOpenSettings}>
+            Open settings
+          </button>
+        </div>
       ) : null}
 
       {expanded ? (
         <div className="source-detail">
+          {source.kind === 'image' ? (
+            <img
+              className="media-preview"
+              src={`/api/sources/${source.id}/file`}
+              alt={`Source ${source.seq_no}: ${source.original_name}`}
+            />
+          ) : null}
+          {source.kind === 'audio' ? (
+            <audio
+              className="media-preview"
+              controls
+              src={`/api/sources/${source.id}/file`}
+            />
+          ) : null}
           {source.status === 'processing' ? (
             <p className="muted">Extracting text…</p>
           ) : loading ? (
@@ -274,6 +305,13 @@ function StatusBadge({ status }: { status: Source['status'] }) {
   const label =
     status === 'ready' ? 'ready' : status === 'processing' ? 'processing' : 'failed'
   return <span className={`badge ${status}`}>{label}</span>
+}
+
+function formatDuration(milliseconds: number): string {
+  const totalSeconds = Math.round(milliseconds / 1000)
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${minutes}:${seconds.toString().padStart(2, '0')}`
 }
 
 function formatBytes(bytes: number): string {

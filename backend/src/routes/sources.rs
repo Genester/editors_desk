@@ -76,18 +76,11 @@ pub async fn upload(
         }
 
         let kind = detect_kind(&filename, &bytes)?;
-        if !kind.is_phase_one() {
-            return Err(AppError::NotImplemented(format!(
-                "{} sources are not supported yet; text, Markdown, DOCX, and PDF work today",
-                kind.as_str()
-            )));
-        }
 
-        let count: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM sources WHERE document_id = ?1")
-                .bind(&document_id)
-                .fetch_one(&state.pool)
-                .await?;
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sources WHERE document_id = ?1")
+            .bind(&document_id)
+            .fetch_one(&state.pool)
+            .await?;
 
         if count >= state.config.max_sources_per_document {
             return Err(AppError::BadRequest(format!(
@@ -214,11 +207,13 @@ pub async fn retry(
     let now = chrono::Utc::now().to_rfc3339();
     let mut tx = state.pool.begin().await?;
 
-    sqlx::query("UPDATE sources SET status = 'processing', error = NULL, updated_at = ?1 WHERE id = ?2")
-        .bind(&now)
-        .bind(&id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE sources SET status = 'processing', error = NULL, updated_at = ?1 WHERE id = ?2",
+    )
+    .bind(&now)
+    .bind(&id)
+    .execute(&mut *tx)
+    .await?;
 
     sqlx::query(
         "INSERT INTO jobs (id, document_id, source_id, kind, status, created_at)
@@ -294,11 +289,12 @@ async fn insert_source(
 
     let mut tx = state.pool.begin().await?;
 
-    let seq_no: i64 =
-        sqlx::query_scalar("SELECT COALESCE(MAX(seq_no), 0) + 1 FROM sources WHERE document_id = ?1")
-            .bind(document_id)
-            .fetch_one(&mut *tx)
-            .await?;
+    let seq_no: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(seq_no), 0) + 1 FROM sources WHERE document_id = ?1",
+    )
+    .bind(document_id)
+    .fetch_one(&mut *tx)
+    .await?;
 
     sqlx::query(
         "INSERT INTO sources
@@ -355,6 +351,35 @@ fn detect_kind(filename: &str, bytes: &[u8]) -> Result<SourceKind, AppError> {
         SourceKind::Text | SourceKind::Markdown if bytes.contains(&0) => Err(AppError::BadRequest(
             "file looks binary; only plain text is supported".to_string(),
         )),
+        SourceKind::Image => {
+            let looks_like_image = infer::get(bytes)
+                .map(|kind| kind.mime_type().starts_with("image/"))
+                .unwrap_or(false);
+            if looks_like_image {
+                Ok(kind)
+            } else {
+                Err(AppError::BadRequest(
+                    "file does not look like a supported image".to_string(),
+                ))
+            }
+        }
+        SourceKind::Audio => {
+            let detected = infer::get(bytes).map(|kind| kind.mime_type().to_string());
+            let looks_like_audio = detected
+                .as_deref()
+                .map(|mime| {
+                    mime.starts_with("audio/") || mime == "application/ogg" || mime == "video/mp4"
+                })
+                .unwrap_or(false);
+
+            if looks_like_audio {
+                Ok(kind)
+            } else {
+                Err(AppError::BadRequest(
+                    "file does not look like a supported audio file".to_string(),
+                ))
+            }
+        }
         _ => Ok(kind),
     }
 }

@@ -12,6 +12,7 @@ import {
   type Health,
 } from './api'
 import { DocumentView } from './components/DocumentView'
+import { SettingsDialog } from './components/SettingsDialog'
 
 function App() {
   const [documents, setDocuments] = useState<DocumentSummary[]>([])
@@ -20,6 +21,7 @@ function App() {
   const [health, setHealth] = useState<Health | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   const handleError = useCallback((message: string) => setError(message), [])
 
@@ -148,13 +150,18 @@ function App() {
         </nav>
 
         <footer className="status">
-          {health ? (
-            <span className={health.status === 'ok' ? 'ok' : 'error'}>
-              backend {health.status} · v{health.version}
-            </span>
-          ) : (
-            <span className="error">backend unreachable</span>
-          )}
+          <div>
+            {health ? (
+              <span className={health.status === 'ok' ? 'ok' : 'error'}>
+                backend {health.status} · v{health.version}
+              </span>
+            ) : (
+              <span className="error">backend unreachable</span>
+            )}
+          </div>
+          <button type="button" className="link small" onClick={() => setSettingsOpen(true)}>
+            Settings
+          </button>
         </footer>
       </aside>
 
@@ -188,9 +195,17 @@ function App() {
               void loadDocuments()
             }}
             onError={handleError}
+            onOpenSettings={() => setSettingsOpen(true)}
           />
         )}
       </main>
+
+      {settingsOpen ? (
+        <SettingsDialog
+          onClose={() => setSettingsOpen(false)}
+          onError={handleError}
+        />
+      ) : null}
     </div>
   )
 }

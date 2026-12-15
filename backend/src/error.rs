@@ -45,15 +45,21 @@ impl IntoResponse for AppError {
             AppError::BadRequest(message) => {
                 (StatusCode::BAD_REQUEST, "bad_request", message.clone())
             }
-            AppError::Unsupported(message) => {
-                (StatusCode::UNSUPPORTED_MEDIA_TYPE, "unsupported_media_type", message.clone())
-            }
-            AppError::NotImplemented(message) => {
-                (StatusCode::NOT_IMPLEMENTED, "not_implemented", message.clone())
-            }
-            AppError::Database(sqlx::Error::RowNotFound) => {
-                (StatusCode::NOT_FOUND, "not_found", "resource not found".to_string())
-            }
+            AppError::Unsupported(message) => (
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "unsupported_media_type",
+                message.clone(),
+            ),
+            AppError::NotImplemented(message) => (
+                StatusCode::NOT_IMPLEMENTED,
+                "not_implemented",
+                message.clone(),
+            ),
+            AppError::Database(sqlx::Error::RowNotFound) => (
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "resource not found".to_string(),
+            ),
             AppError::Database(err) => {
                 tracing::error!(error = %err, "database error");
                 (
@@ -80,7 +86,13 @@ impl IntoResponse for AppError {
             }
         };
 
-        (status, Json(ErrorBody { error: ErrorDetail { code, message } })).into_response()
+        (
+            status,
+            Json(ErrorBody {
+                error: ErrorDetail { code, message },
+            }),
+        )
+            .into_response()
     }
 }
 

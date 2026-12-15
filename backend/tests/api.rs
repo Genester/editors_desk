@@ -1,23 +1,25 @@
 use axum::{
+    Json, Router,
     body::Body,
     http::{Request, StatusCode, header},
+    routing::post,
 };
 use editors_desk_backend::{config::Config, init_state, jobs, router, state::AppState};
 use http_body_util::BodyExt;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 async fn setup() -> (AppState, tempfile::TempDir) {
+    setup_with(|_| {}).await
+}
+
+async fn setup_with(mutate: impl FnOnce(&mut Config)) -> (AppState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let config = Config::for_test(dir.path().join("data"));
+    let mut config = Config::for_test(dir.path().join("data"));
+    mutate(&mut config);
     let state = init_state(config).await.unwrap();
     jobs::spawn_worker(state.clone());
     (state, dir)
-}
-
-async fn json(response: axum::response::Response) -> Value {
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&bytes).unwrap()
 }
 
 fn get(uri: &str) -> Request<Body> {
@@ -36,21 +38,90 @@ fn delete(uri: &str) -> Request<Body> {
         .unwrap()
 }
 
+fn json_request(method: &str, uri: &str, body: Value) -> Request<Body> {
+    Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap()
+}
+
+async fn json(response: axum::response::Response) -> Value {
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
 async fn create_document(state: &AppState, title: &str) -> String {
     let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/documents")
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(format!(r#"{{"title":"{title}"}}"#)))
-                .unwrap(),
-        )
+        .oneshot(json_request(
+            "POST",
+            "/api/documents",
+            json!({ "title": title }),
+        ))
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::CREATED);
     json(response).await["id"].as_str().unwrap().to_string()
+}
+
+async fn upload(
+    state: &AppState,
+    document_id: &str,
+    filename: &str,
+    content_type: &str,
+    bytes: &[u8],
+) -> axum::response::Response {
+    let boundary = "TESTBOUNDARY";
+    let mut body = Vec::new();
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: {content_type}\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(bytes);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+
+    router(state.clone())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/documents/{document_id}/sources"))
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+}
+
+async fn wait_for_source(state: &AppState, source_id: &str) -> Value {
+    for _ in 0..100 {
+        let response = router(state.clone())
+            .oneshot(get(&format!("/api/sources/{source_id}")))
+            .await
+            .unwrap();
+        let source = json(response).await;
+        if source["status"] != "processing" {
+            return source;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("source did not finish processing");
+}
+
+async fn extraction(state: &AppState, source_id: &str) -> Value {
+    let response = router(state.clone())
+        .oneshot(get(&format!("/api/sources/{source_id}/extraction")))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    json(response).await
 }
 
 #[tokio::test]
@@ -59,11 +130,7 @@ async fn document_lifecycle() {
     let app = router(state.clone());
     let id = create_document(&state, "Draft one").await;
 
-    let response = app
-        .clone()
-        .oneshot(get("/api/documents"))
-        .await
-        .unwrap();
+    let response = app.clone().oneshot(get("/api/documents")).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let documents = json(response).await;
     assert_eq!(documents.as_array().unwrap().len(), 1);
@@ -72,14 +139,11 @@ async fn document_lifecycle() {
 
     let response = app
         .clone()
-        .oneshot(
-            Request::builder()
-                .method("PATCH")
-                .uri(format!("/api/documents/{id}"))
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(r#"{"title":"Renamed"}"#))
-                .unwrap(),
-        )
+        .oneshot(json_request(
+            "PATCH",
+            &format!("/api/documents/{id}"),
+            json!({ "title": "Renamed" }),
+        ))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
@@ -87,17 +151,12 @@ async fn document_lifecycle() {
 
     let response = app
         .clone()
-        .oneshot(
-            delete(&format!("/api/documents/{id}")),
-        )
+        .oneshot(delete(&format!("/api/documents/{id}")))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
 
-    let response = app
-        .oneshot(get("/api/documents"))
-        .await
-        .unwrap();
+    let response = app.oneshot(get("/api/documents")).await.unwrap();
     assert_eq!(json(response).await.as_array().unwrap().len(), 0);
 }
 
@@ -106,100 +165,329 @@ async fn upload_text_and_extract() {
     let (state, _dir) = setup().await;
     let id = create_document(&state, "Notes").await;
 
-    let boundary = "TESTBOUNDARY";
-    let body = format!(
-        "--{boundary}\r\n\
-         Content-Disposition: form-data; name=\"file\"; filename=\"notes.txt\"\r\n\
-         Content-Type: text/plain\r\n\r\n\
-         Hello from notes.\r\n\r\nSecond paragraph.\r\n\
-         --{boundary}--\r\n"
-    );
-
-    let response = router(state.clone())
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri(format!("/api/documents/{id}/sources"))
-                .header(
-                    header::CONTENT_TYPE,
-                    format!("multipart/form-data; boundary={boundary}"),
-                )
-                .body(Body::from(body))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let response = upload(
+        &state,
+        &id,
+        "notes.txt",
+        "text/plain",
+        b"Hello from notes.\r\n\r\nSecond paragraph.\r\n",
+    )
+    .await;
 
     assert_eq!(response.status(), StatusCode::ACCEPTED);
     let sources = json(response).await;
-    let source = &sources[0];
-    assert_eq!(source["seq_no"], 1);
-    assert!(matches!(
-        source["status"].as_str(),
-        Some("processing") | Some("ready")
-    ));
-    let source_id = source["id"].as_str().unwrap().to_string();
+    let source_id = sources[0]["id"].as_str().unwrap().to_string();
+    assert_eq!(sources[0]["seq_no"], 1);
 
-    let mut status = String::new();
-    for _ in 0..50 {
-        let response = router(state.clone())
-            .oneshot(
-                get(&format!("/api/sources/{source_id}")),
-            )
-            .await
-            .unwrap();
-        let source = json(response).await;
-        status = source["status"].as_str().unwrap().to_string();
-        if status != "processing" {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    }
-    assert_eq!(status, "ready");
+    let source = wait_for_source(&state, &source_id).await;
+    assert_eq!(source["status"], "ready");
 
-    let response = router(state.clone())
-        .oneshot(
-            get(&format!("/api/sources/{source_id}/extraction")),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let extraction = json(response).await;
-    assert_eq!(
-        extraction["text"],
-        "Hello from notes.\n\nSecond paragraph."
-    );
+    let extraction = extraction(&state, &source_id).await;
+    assert_eq!(extraction["text"], "Hello from notes.\n\nSecond paragraph.");
     assert_eq!(extraction["method"], "text");
 }
 
 #[tokio::test]
-async fn rejects_unsupported_source_types() {
+async fn image_upload_uses_vision_provider() {
+    let (state, _dir) = setup().await;
+    let id = create_document(&state, "Scan").await;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let mock = Router::new().route(
+        "/v1/chat/completions",
+        post(|Json(body): Json<Value>| async move {
+            let content = &body["messages"][1]["content"];
+            if let Some(parts) = content.as_array() {
+                assert_eq!(parts[1]["type"], "image_url");
+                assert!(
+                    parts[1]["image_url"]["url"]
+                        .as_str()
+                        .unwrap()
+                        .starts_with("data:image/jpeg;base64,")
+                );
+            }
+            Json(json!({
+                "choices": [ { "message": { "content": "Mock OCR text from image" } } ]
+            }))
+        }),
+    );
+    tokio::spawn(async move {
+        axum::serve(listener, mock).await.unwrap();
+    });
+
+    let base_url = format!("http://{address}/v1");
+    let response = router(state.clone())
+        .oneshot(json_request(
+            "PUT",
+            "/api/settings/providers/vision",
+            json!({
+                "base_url": base_url,
+                "model": "mock-vision",
+                "api_key": "test-key",
+                "consent": true
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let provider = json(response).await;
+    assert_eq!(provider["has_key"], true);
+    assert_eq!(provider["consent"], true);
+    assert_eq!(provider["local"], true);
+
+    let image = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+        8,
+        8,
+        image::Rgb([255, 255, 255]),
+    ));
+    let mut png = Vec::new();
+    image
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+
+    let response = upload(&state, &id, "scan.png", "image/png", &png).await;
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    let sources = json(response).await;
+    let source_id = sources[0]["id"].as_str().unwrap().to_string();
+
+    let source = wait_for_source(&state, &source_id).await;
+    assert_eq!(source["status"], "ready");
+
+    let extraction = extraction(&state, &source_id).await;
+    assert_eq!(extraction["text"], "Mock OCR text from image");
+    assert_eq!(extraction["method"], "ocr");
+    assert_eq!(extraction["model"], "mock-vision");
+
+    let response = router(state.clone())
+        .oneshot(json_request(
+            "POST",
+            "/api/settings/providers/vision/test",
+            json!({}),
+        ))
+        .await
+        .unwrap();
+    let result = json(response).await;
+    assert_eq!(result["ok"], true);
+}
+
+#[tokio::test]
+async fn image_upload_without_provider_fails_clearly() {
+    let (state, _dir) = setup().await;
+    let id = create_document(&state, "Scan").await;
+
+    let image =
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(4, 4, image::Rgb([0, 0, 0])));
+    let mut png = Vec::new();
+    image
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+
+    let response = upload(&state, &id, "scan.png", "image/png", &png).await;
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    let sources = json(response).await;
+    let source_id = sources[0]["id"].as_str().unwrap().to_string();
+
+    let source = wait_for_source(&state, &source_id).await;
+    assert_eq!(source["status"], "failed");
+    assert!(
+        source["error"]
+            .as_str()
+            .unwrap()
+            .contains("No vision provider"),
+        "unexpected error: {}",
+        source["error"]
+    );
+}
+
+#[tokio::test]
+async fn cloud_provider_requires_consent() {
+    let (state, _dir) = setup().await;
+    let id = create_document(&state, "Scan").await;
+
+    let response = router(state.clone())
+        .oneshot(json_request(
+            "PUT",
+            "/api/settings/providers/vision",
+            json!({
+                "base_url": "https://api.example.com/v1",
+                "model": "vision-model",
+                "consent": false
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json(response).await["consent"], false);
+
+    let image = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+        4,
+        4,
+        image::Rgb([255, 255, 255]),
+    ));
+    let mut png = Vec::new();
+    image
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+
+    let response = upload(&state, &id, "scan.png", "image/png", &png).await;
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    let sources = json(response).await;
+    let source_id = sources[0]["id"].as_str().unwrap().to_string();
+
+    let source = wait_for_source(&state, &source_id).await;
+    assert_eq!(source["status"], "failed");
+    assert!(
+        source["error"]
+            .as_str()
+            .unwrap()
+            .to_lowercase()
+            .contains("consent"),
+        "unexpected error: {}",
+        source["error"]
+    );
+}
+
+#[tokio::test]
+async fn audio_upload_uses_local_whisper() {
+    let scripts = tempfile::tempdir().unwrap();
+    let script = scripts.path().join("fake-whisper.sh");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\n\
+         out=\"\"\n\
+         while [ $# -gt 0 ]; do\n\
+           if [ \"$1\" = \"-of\" ]; then out=\"$2\"; fi\n\
+           shift\n\
+         done\n\
+         printf '%s' '{\"transcription\":[{\"offsets\":{\"from\":0,\"to\":900},\"text\":\" Hello from audio.\"}]}' > \"$out.json\"\n",
+    )
+    .unwrap();
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    let model = scripts.path().join("model.bin");
+    std::fs::write(&model, b"dummy").unwrap();
+
+    let (state, _dir) = setup_with(|config| {
+        config.whisper_bin = Some(script.clone());
+        config.whisper_model = Some(model.clone());
+    })
+    .await;
+
+    let id = create_document(&state, "Memo").await;
+
+    let mut wav = Vec::new();
+    {
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 16_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::new(std::io::Cursor::new(&mut wav), spec).unwrap();
+        for index in 0..16_000 {
+            let sample = ((index as f32) * 0.05).sin() * 1000.0;
+            writer.write_sample(sample as i16).unwrap();
+        }
+        writer.finalize().unwrap();
+    }
+
+    let response = upload(&state, &id, "memo.wav", "audio/wav", &wav).await;
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    let sources = json(response).await;
+    let source_id = sources[0]["id"].as_str().unwrap().to_string();
+
+    let source = wait_for_source(&state, &source_id).await;
+    assert_eq!(source["status"], "ready", "error: {}", source["error"]);
+
+    let extraction = extraction(&state, &source_id).await;
+    assert_eq!(extraction["text"], "Hello from audio.");
+    assert_eq!(extraction["method"], "asr");
+    assert_eq!(extraction["model"], "whisper.cpp");
+}
+
+#[tokio::test]
+async fn audio_upload_can_use_remote_provider() {
+    let (state, _dir) = setup().await;
+    let id = create_document(&state, "Memo").await;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let mock = Router::new().route(
+        "/v1/audio/transcriptions",
+        post(|| async {
+            Json(json!({
+                "text": "Remote transcript.",
+                "segments": [ { "start": 0.0, "end": 1.2, "text": "Remote transcript." } ]
+            }))
+        }),
+    );
+    tokio::spawn(async move {
+        axum::serve(listener, mock).await.unwrap();
+    });
+
+    let response = router(state.clone())
+        .oneshot(json_request(
+            "PUT",
+            "/api/settings/providers/audio",
+            json!({
+                "base_url": format!("http://{address}/v1"),
+                "model": "whisper-1",
+                "consent": true
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let mut wav = Vec::new();
+    {
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 16_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::new(std::io::Cursor::new(&mut wav), spec).unwrap();
+        for index in 0..16_000 {
+            let sample = ((index as f32) * 0.05).sin() * 1000.0;
+            writer.write_sample(sample as i16).unwrap();
+        }
+        writer.finalize().unwrap();
+    }
+
+    let response = upload(&state, &id, "memo.wav", "audio/wav", &wav).await;
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    let sources = json(response).await;
+    let source_id = sources[0]["id"].as_str().unwrap().to_string();
+
+    let source = wait_for_source(&state, &source_id).await;
+    assert_eq!(source["status"], "ready", "error: {}", source["error"]);
+
+    let extraction = extraction(&state, &source_id).await;
+    assert_eq!(extraction["text"], "Remote transcript.");
+    assert_eq!(extraction["method"], "asr");
+    assert_eq!(extraction["model"], "whisper-1");
+}
+
+#[tokio::test]
+async fn rejects_non_audio_file_with_audio_extension() {
     let (state, _dir) = setup().await;
     let id = create_document(&state, "Notes").await;
 
-    let boundary = "TESTBOUNDARY";
-    let body = format!(
-        "--{boundary}\r\n\
-         Content-Disposition: form-data; name=\"file\"; filename=\"scan.png\"\r\n\
-         Content-Type: image/png\r\n\r\n\
-         \x00fake png bytes\r\n\
-         --{boundary}--\r\n"
-    );
+    let response = upload(
+        &state,
+        &id,
+        "notes.mp3",
+        "audio/mpeg",
+        b"this is not audio at all",
+    )
+    .await;
 
-    let response = router(state)
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri(format!("/api/documents/{id}/sources"))
-                .header(
-                    header::CONTENT_TYPE,
-                    format!("multipart/form-data; boundary={boundary}"),
-                )
-                .body(Body::from(body))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED);
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }

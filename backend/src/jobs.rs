@@ -1,9 +1,11 @@
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use sqlx::FromRow;
 use tokio::time::{Duration, sleep};
 
 use crate::{
-    extract::{self, SourceKind},
+    audio,
+    extract::{self, Extracted, SourceKind},
+    providers,
     state::AppState,
 };
 
@@ -19,6 +21,8 @@ struct Job {
 struct SourceRow {
     kind: String,
     storage_path: String,
+    mime: String,
+    original_name: String,
 }
 
 /// Jobs left `running` by a crash are safe to retry: extraction is idempotent.
@@ -80,31 +84,66 @@ async fn process_extract(state: &AppState, job: &Job) -> Result<()> {
         .as_deref()
         .context("extract job has no source")?;
 
-    let source: SourceRow =
-        sqlx::query_as::<_, SourceRow>("SELECT kind, storage_path FROM sources WHERE id = ?1")
-            .bind(source_id)
-            .fetch_one(&state.pool)
-            .await?;
+    let source: SourceRow = sqlx::query_as::<_, SourceRow>(
+        "SELECT kind, storage_path, mime, original_name FROM sources WHERE id = ?1",
+    )
+    .bind(source_id)
+    .fetch_one(&state.pool)
+    .await?;
 
     let kind = SourceKind::from_storage_str(&source.kind)
         .with_context(|| format!("unknown source kind: {}", source.kind))?;
-    if !kind.is_phase_one() {
-        bail!("{} extraction is not implemented yet", kind.as_str());
-    }
 
     let path = state.storage.resolve(&source.storage_path);
-    let max_pdf_pages = state.config.max_pdf_pages;
-    let extracted =
-        tokio::task::spawn_blocking(move || extract::extract(kind, &path, max_pdf_pages))
-            .await
-            .context("extraction task panicked")??;
+
+    let extracted = match kind {
+        SourceKind::Image => {
+            let bytes = state.storage.read(&source.storage_path).await?;
+            let config = providers::vision_config(state).await?;
+            let text = providers::ocr(&config, &bytes).await?;
+            Extracted {
+                text,
+                method: "ocr",
+                model: Some(config.model),
+                page_count: None,
+                segments: Vec::new(),
+            }
+        }
+        SourceKind::Audio => {
+            if let Some(config) = providers::audio_remote_config(state).await? {
+                let bytes = state.storage.read(&source.storage_path).await?;
+                providers::transcribe_remote(&config, bytes, &source.original_name, &source.mime)
+                    .await?
+            } else {
+                let worker_state = state.clone();
+                let max_seconds = state.config.max_audio_seconds;
+                tokio::task::spawn_blocking(move || {
+                    audio::transcribe_local(&worker_state, &path, max_seconds)
+                })
+                .await
+                .context("transcription task panicked")??
+            }
+        }
+        _ => {
+            let max_pdf_pages = state.config.max_pdf_pages;
+            tokio::task::spawn_blocking(move || extract::extract(kind, &path, max_pdf_pages))
+                .await
+                .context("extraction task panicked")??
+        }
+    };
+
+    let duration_ms = if kind == SourceKind::Audio {
+        extracted.segments.last().and_then(|segment| segment.end_ms)
+    } else {
+        None
+    };
 
     let now = chrono::Utc::now().to_rfc3339();
     let mut tx = state.pool.begin().await?;
 
     sqlx::query(
         "INSERT INTO extractions (id, source_id, method, text, language, model, created_at)
-         VALUES (?1, ?2, ?3, ?4, NULL, NULL, ?5)
+         VALUES (?1, ?2, ?3, ?4, NULL, ?5, ?6)
          ON CONFLICT(source_id) DO UPDATE SET
              method = excluded.method,
              text = excluded.text,
@@ -116,6 +155,7 @@ async fn process_extract(state: &AppState, job: &Job) -> Result<()> {
     .bind(source_id)
     .bind(extracted.method)
     .bind(&extracted.text)
+    .bind(&extracted.model)
     .bind(&now)
     .execute(&mut *tx)
     .await?;
@@ -145,9 +185,11 @@ async fn process_extract(state: &AppState, job: &Job) -> Result<()> {
 
     sqlx::query(
         "UPDATE sources
-         SET status = 'ready', error = NULL, page_count = ?1, updated_at = ?2
-         WHERE id = ?3",
+         SET status = 'ready', error = NULL, duration_ms = COALESCE(?1, duration_ms),
+             page_count = ?2, updated_at = ?3
+         WHERE id = ?4",
     )
+    .bind(duration_ms)
     .bind(extracted.page_count)
     .bind(&now)
     .bind(source_id)

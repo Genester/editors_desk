@@ -119,3 +119,59 @@ export function retrySource(sourceId: string): Promise<Source> {
 export function getHealth(): Promise<Health> {
   return request('/api/health')
 }
+
+export type ProviderView = {
+  capability: 'vision' | 'audio' | 'chat'
+  base_url: string
+  model: string
+  has_key: boolean
+  local: boolean
+  consent: boolean
+}
+
+export type MediaStatus = {
+  whisper: {
+    available: boolean
+    binary: string
+    model: string
+  }
+}
+
+export type TestResult = {
+  ok: boolean
+  message: string
+}
+
+export type ProviderInput = {
+  base_url: string
+  model: string
+  api_key?: string
+  consent?: boolean
+}
+
+export function listProviders(): Promise<ProviderView[]> {
+  return request('/api/settings/providers')
+}
+
+export function saveProvider(
+  capability: ProviderView['capability'],
+  input: ProviderInput,
+): Promise<ProviderView> {
+  return request(`/api/settings/providers/${capability}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+}
+
+export function deleteProvider(capability: ProviderView['capability']): Promise<void> {
+  return request(`/api/settings/providers/${capability}`, { method: 'DELETE' })
+}
+
+export function testProvider(capability: ProviderView['capability']): Promise<TestResult> {
+  return request(`/api/settings/providers/${capability}/test`, { method: 'POST' })
+}
+
+export function getMediaStatus(): Promise<MediaStatus> {
+  return request('/api/settings/media')
+}

@@ -2,7 +2,7 @@ use axum::{
     Router,
     extract::DefaultBodyLimit,
     http::{HeaderValue, Method, header},
-    routing::{get, post},
+    routing::{get, post, put},
 };
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
 
@@ -10,6 +10,7 @@ use crate::state::AppState;
 
 pub mod documents;
 pub mod health;
+pub mod settings;
 pub mod sources;
 
 pub fn router(state: AppState) -> Router {
@@ -54,6 +55,16 @@ pub fn router(state: AppState) -> Router {
         .route("/api/sources/{id}/file", get(sources::file))
         .route("/api/sources/{id}/extraction", get(sources::extraction))
         .route("/api/sources/{id}/retry", post(sources::retry))
+        .route("/api/settings/providers", get(settings::list_providers))
+        .route(
+            "/api/settings/providers/{capability}",
+            put(settings::upsert_provider).delete(settings::delete_provider),
+        )
+        .route(
+            "/api/settings/providers/{capability}/test",
+            post(settings::test_provider),
+        )
+        .route("/api/settings/media", get(settings::media_status))
         .layer(DefaultBodyLimit::max(25 * 1024 * 1024))
         .layer(cors)
         .layer(TraceLayer::new_for_http())

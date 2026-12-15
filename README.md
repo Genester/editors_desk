@@ -9,15 +9,17 @@ A **Rust (axum)** API and a **React + TypeScript** frontend built with **Bun**.
 
 ## Status
 
-Phase 1 (ingestion and storage) is in progress:
+Phase 1 (ingestion) and Phase 2 (media) are implemented:
 
 - [x] SQLite schema + migrations, local tenant/user seeded
 - [x] Document create/list/rename/delete
 - [x] Upload with drag-and-drop, size/type validation, SHA-256, stable source numbers
 - [x] Async extraction for text, Markdown, DOCX, and PDF
-- [x] Source previews, retry, delete, original download
-- [ ] Image OCR and audio transcription (Phase 2)
-- [ ] Draft editor, AI actions, exports (Phases 3–5)
+- [x] Image OCR through a configured vision-capable model
+- [x] Audio transcription with local Whisper (remote audio API pluggable)
+- [x] Provider settings, API-key storage, cloud-processing consent
+- [x] Source previews (text/image/audio), retry, delete, original download
+- [ ] Draft editor, AI writing actions, exports (Phases 3–5)
 
 ## Layout
 
@@ -41,6 +43,7 @@ editors_desk/
 - [Rust](https://rustup.rs/) (stable, 2024 edition)
 - [Bun](https://bun.sh/) 1.4+
 - Docker + Compose (optional)
+- `cmake` + `git` (only for local Whisper audio transcription)
 
 ## Development
 
@@ -68,10 +71,32 @@ Open <http://localhost:5173>. Vite proxies `/api` to the backend.
 | `MAX_SOURCES_PER_DOCUMENT` | `50` | backend |
 | `MAX_PDF_PAGES` | `300` | backend |
 | `MAX_AUDIO_SECONDS` | `3600` | backend |
+| `VISION_BASE_URL` / `OPENAI_BASE_URL` | unset | backend (env fallback for OCR) |
+| `VISION_MODEL` / `OPENAI_MODEL` | `gpt-4o-mini` | backend |
+| `VISION_API_KEY` / `OPENAI_API_KEY` | unset | backend |
+| `AUDIO_BASE_URL` / `AUDIO_MODEL` / `AUDIO_API_KEY` | unset | backend (remote transcription fallback) |
+| `WHISPER_BIN` | `<data>/tools/whisper/whisper-cli` | backend |
+| `WHISPER_MODEL` | `<data>/tools/whisper/ggml-base.en.bin` | backend |
 | `RUST_LOG` | `info,...` | backend |
 
-Data (SQLite database and originals) lives under `EDITORS_DESK_DATA_DIR`; back it
-up by copying that directory while the server is stopped.
+Data (SQLite database, originals, and `secrets.json`) lives under
+`EDITORS_DESK_DATA_DIR`; back it up by copying that directory while the server is
+stopped.
+
+### Media processing
+
+- **Images** are OCR'd by the vision provider configured in **Settings** (base URL,
+  model, API key). Images are resized to at most 2048 px and JPEG-encoded before
+  upload to the provider. Cloud providers require the consent checkbox.
+- **Audio** is transcribed locally by Whisper by default:
+
+  ```sh
+  make setup-whisper    # builds whisper.cpp + downloads ggml-base.en.bin
+  ```
+
+  Audio stays on the device. Set `WHISPER_BIN`/`WHISPER_MODEL` to use an existing
+  install, or set `AUDIO_BASE_URL` / `AUDIO_MODEL` / `AUDIO_API_KEY` to use an
+  OpenAI-compatible remote transcription API instead.
 
 ## API (Phase 1)
 
@@ -85,9 +110,14 @@ up by copying that directory while the server is stopped.
 | `GET` | `/api/sources/{id}/file` | Original file |
 | `GET` | `/api/sources/{id}/extraction` | Extracted text |
 | `POST` | `/api/sources/{id}/retry` | Retry failed extraction |
+| `GET` | `/api/settings/providers` | Provider profiles (keys redacted) |
+| `PUT/DELETE` | `/api/settings/providers/{capability}` | Configure/remove a provider |
+| `POST` | `/api/settings/providers/{capability}/test` | Test provider / Whisper status |
+| `GET` | `/api/settings/media` | Local Whisper availability |
 
-Supported uploads: `.txt`, `.md`, `.docx`, `.pdf` (images and audio are accepted by
-the UI's roadmap but return `501` until Phase 2).
+Supported uploads: `.txt`, `.md`, `.docx`, `.pdf`, `.png`, `.jpg`, `.jpeg`,
+`.webp`, `.mp3`, `.m4a`, `.wav`, `.ogg`, `.flac` (20 MB/file, 50 sources per
+document).
 
 ## Checks and builds
 

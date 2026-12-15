@@ -15,9 +15,16 @@
   - React UI: document list, upload dropzone, source panel with status polling.
 - Verified: 7 backend tests pass; live smoke test extracted TXT, DOCX, and PDF;
   Vite proxy and UI shell work.
-- Next: Phase 2 (image OCR via a vision model, local Whisper transcription) or
-  Phase 3 (draft editor with provenance). Image and audio uploads return `501`
-  until Phase 2.
+- Phase 2 implemented:
+  - Provider profiles (vision/audio/chat) with a `0600` secrets file and explicit
+    cloud-processing consent.
+  - Image OCR via any OpenAI-compatible vision model; images are resized and
+    JPEG-encoded before upload.
+  - Audio transcription with local whisper.cpp by default (WAV/MP3/M4A/OGG/FLAC
+    decoded and resampled to 16 kHz in Rust), plus an OpenAI-compatible remote
+    audio adapter.
+  - Settings dialog, image/audio previews, and actionable extraction errors.
+- Next: Phase 3 (draft editor with provenance).
 
 ## Delivery phases
 

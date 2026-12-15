@@ -29,7 +29,9 @@ impl Storage {
     }
 
     pub fn source_dir(&self, tenant: &str, document: &str, source: &str) -> PathBuf {
-        self.document_dir(tenant, document).join("sources").join(source)
+        self.document_dir(tenant, document)
+            .join("sources")
+            .join(source)
     }
 
     pub fn relative_source_path(

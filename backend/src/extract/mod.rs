@@ -71,18 +71,13 @@ impl SourceKind {
         match self {
             SourceKind::Text => "text/plain",
             SourceKind::Markdown => "text/markdown",
-            SourceKind::Docx => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            SourceKind::Docx => {
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            }
             SourceKind::Pdf => "application/pdf",
             SourceKind::Image => "image/png",
             SourceKind::Audio => "audio/mpeg",
         }
-    }
-
-    pub fn is_phase_one(self) -> bool {
-        matches!(
-            self,
-            SourceKind::Text | SourceKind::Markdown | SourceKind::Docx | SourceKind::Pdf
-        )
     }
 }
 
@@ -100,6 +95,7 @@ pub struct ExtractedSegment {
 pub struct Extracted {
     pub text: String,
     pub method: &'static str,
+    pub model: Option<String>,
     pub page_count: Option<i64>,
     pub segments: Vec<ExtractedSegment>,
 }
@@ -124,7 +120,12 @@ fn extract_text(path: &Path, kind: SourceKind) -> Result<Extracted> {
     }
     Ok(Extracted {
         text,
-        method: if kind == SourceKind::Markdown { "markdown" } else { "text" },
+        method: if kind == SourceKind::Markdown {
+            "markdown"
+        } else {
+            "text"
+        },
+        model: None,
         page_count: None,
         segments: Vec::new(),
     })
@@ -153,15 +154,13 @@ fn extract_docx(path: &Path) -> Result<Extracted> {
                     in_text = true;
                 }
             }
-            Ok(Event::End(event)) => {
-                match event.name().as_ref() {
-                    "w:t" => in_text = false,
-                    "w:p" => text.push('\n'),
-                    "w:tab" => text.push('\t'),
-                    "w:br" => text.push('\n'),
-                    _ => {}
-                }
-            }
+            Ok(Event::End(event)) => match event.name().as_ref() {
+                "w:t" => in_text = false,
+                "w:p" => text.push('\n'),
+                "w:tab" => text.push('\t'),
+                "w:br" => text.push('\n'),
+                _ => {}
+            },
             Ok(Event::Empty(event)) => match event.name().as_ref() {
                 "w:tab" => text.push('\t'),
                 "w:br" => text.push('\n'),
@@ -186,6 +185,7 @@ fn extract_docx(path: &Path) -> Result<Extracted> {
     Ok(Extracted {
         text,
         method: "docx",
+        model: None,
         page_count: None,
         segments: Vec::new(),
     })
@@ -208,6 +208,7 @@ fn extract_pdf(path: &Path, max_pdf_pages: u32) -> Result<Extracted> {
     Ok(Extracted {
         text,
         method: "pdf",
+        model: None,
         page_count: Some(page_count),
         segments: Vec::new(),
     })

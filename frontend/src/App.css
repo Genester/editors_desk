@@ -67,6 +67,10 @@
 }
 
 .status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   border-top: 1px solid #e5e7eb;
   padding-top: 0.75rem;
   font-size: 0.75rem;
@@ -417,5 +421,136 @@ button:disabled {
   .banner {
     background: #2a1215;
     border-color: #7f1d1d;
+  }
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 0.45);
+}
+
+.dialog {
+  width: min(560px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 1.5rem;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 20px 50px rgb(0 0 0 / 0.2);
+}
+
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.dialog-header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.settings-section + .settings-section {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #e5e7eb;
+}
+
+.settings-section h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.settings-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+  font-weight: 550;
+}
+
+.settings-form input:not([type='checkbox']) {
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #d1d5db;
+  border-radius: 7px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+}
+
+.settings-form .checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 400;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.dialog-actions button:not(.primary) {
+  padding: 0.5rem 0.8rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.media-preview {
+  display: block;
+  max-width: 100%;
+  margin-bottom: 0.5rem;
+  border-radius: 8px;
+}
+
+.source-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 0.75rem 0.75rem;
+}
+
+.source-error p {
+  margin: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  .dialog {
+    background: #0f172a;
+  }
+
+  .settings-section + .settings-section {
+    border-color: #1e293b;
+  }
+
+  .settings-form input:not([type='checkbox']) {
+    background: #111827;
+    border-color: #334155;
+  }
+
+  .dialog-actions button:not(.primary) {
+    background: #111827;
+    border-color: #334155;
   }
 }

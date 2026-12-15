@@ -1,0 +1,343 @@
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail};
+use base64::Engine;
+use serde_json::{Value, json};
+use sqlx::FromRow;
+use url::Url;
+
+use crate::{
+    db::LOCAL_TENANT_ID,
+    extract::{Extracted, ExtractedSegment},
+    state::AppState,
+};
+
+#[derive(Clone, Debug)]
+pub struct VisionConfig {
+    pub base_url: String,
+    pub model: String,
+    pub api_key: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct AudioConfig {
+    pub base_url: String,
+    pub model: String,
+    pub api_key: Option<String>,
+}
+
+#[derive(FromRow)]
+struct ProfileRow {
+    id: String,
+    base_url: String,
+    model: String,
+}
+
+pub async fn vision_config(state: &AppState) -> Result<VisionConfig> {
+    if let Some(row) = profile(state, "vision").await? {
+        ensure_consent(state, &row.id, &row.base_url).await?;
+        let api_key = state.secrets.get(&row.id).await?;
+        return Ok(VisionConfig {
+            base_url: row.base_url,
+            model: row.model,
+            api_key,
+        });
+    }
+
+    if let Some(config) = vision_from_env() {
+        return Ok(config);
+    }
+
+    bail!("No vision provider is configured. Add one in Settings to process images.")
+}
+
+pub async fn audio_remote_config(state: &AppState) -> Result<Option<AudioConfig>> {
+    if let Some(row) = profile(state, "audio").await? {
+        ensure_consent(state, &row.id, &row.base_url).await?;
+        let api_key = state.secrets.get(&row.id).await?;
+        return Ok(Some(AudioConfig {
+            base_url: row.base_url,
+            model: row.model,
+            api_key,
+        }));
+    }
+
+    Ok(audio_from_env())
+}
+
+pub async fn test_vision(config: &VisionConfig) -> Result<String> {
+    let messages = json!([
+        { "role": "user", "content": "Reply with the single word OK." }
+    ]);
+    post_chat(config, messages, 8).await
+}
+
+pub async fn ocr(config: &VisionConfig, image_bytes: &[u8]) -> Result<String> {
+    let (jpeg, mime) = prepare_image(image_bytes)?;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(&jpeg);
+    let data_url = format!("data:{mime};base64,{encoded}");
+
+    let messages = json!([
+        {
+            "role": "system",
+            "content": "You are an OCR engine. Transcribe all text from the image exactly as written, preserving line breaks and paragraph structure. Do not summarize, explain, or add commentary. If the image has no legible text, return an empty string."
+        },
+        {
+            "role": "user",
+            "content": [
+                { "type": "text", "text": "Transcribe the text in this image." },
+                { "type": "image_url", "image_url": { "url": data_url } }
+            ]
+        }
+    ]);
+
+    post_chat(config, messages, 4096).await
+}
+
+pub async fn transcribe_remote(
+    config: &AudioConfig,
+    audio: Vec<u8>,
+    filename: &str,
+    mime: &str,
+) -> Result<Extracted> {
+    let part = reqwest::multipart::Part::bytes(audio)
+        .file_name(filename.to_string())
+        .mime_str(mime)?;
+    let form = reqwest::multipart::Form::new()
+        .text("model", config.model.clone())
+        .text("response_format", "verbose_json")
+        .part("file", part);
+
+    let client = client()?;
+    let mut request = client
+        .post(endpoint(&config.base_url, "audio/transcriptions"))
+        .multipart(form);
+    if let Some(key) = &config.api_key {
+        request = request.bearer_auth(key);
+    }
+
+    let response = request
+        .send()
+        .await
+        .context("audio provider request failed")?;
+    let status = response.status();
+    let body = response.text().await.unwrap_or_default();
+    if !status.is_success() {
+        bail!("audio provider returned {status}: {}", truncate(&body, 300));
+    }
+
+    let value: Value = serde_json::from_str(&body).context("invalid audio provider response")?;
+    let text = value["text"]
+        .as_str()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .context("audio provider returned no transcript")?
+        .to_string();
+
+    let mut segments = Vec::new();
+    if let Some(items) = value["segments"].as_array() {
+        for (index, item) in items.iter().enumerate() {
+            let segment_text = item["text"].as_str().unwrap_or("").trim();
+            if segment_text.is_empty() {
+                continue;
+            }
+            segments.push(ExtractedSegment {
+                seq: index as i64 + 1,
+                start_ms: item["start"].as_f64().map(|value| (value * 1000.0) as i64),
+                end_ms: item["end"].as_f64().map(|value| (value * 1000.0) as i64),
+                text: segment_text.to_string(),
+                page_no: None,
+                confidence: None,
+            });
+        }
+    }
+
+    Ok(Extracted {
+        text,
+        method: "asr",
+        model: Some(config.model.clone()),
+        page_count: None,
+        segments,
+    })
+}
+
+fn prepare_image(bytes: &[u8]) -> Result<(Vec<u8>, &'static str)> {
+    let image = image::load_from_memory(bytes).context("invalid image file")?;
+    let max_dimension = 2048;
+
+    let image = if image.width().max(image.height()) > max_dimension {
+        image.resize(
+            max_dimension,
+            max_dimension,
+            image::imageops::FilterType::Lanczos3,
+        )
+    } else {
+        image
+    };
+
+    let rgb = image::DynamicImage::ImageRgb8(image.to_rgb8());
+    let mut jpeg = Vec::new();
+    let mut cursor = std::io::Cursor::new(&mut jpeg);
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut cursor, 85)
+        .encode_image(&rgb)
+        .context("failed to encode image")?;
+
+    Ok((jpeg, "image/jpeg"))
+}
+
+async fn post_chat(config: &VisionConfig, messages: Value, max_tokens: u32) -> Result<String> {
+    let client = client()?;
+    let mut request = client
+        .post(endpoint(&config.base_url, "chat/completions"))
+        .json(&json!({
+            "model": config.model,
+            "messages": messages,
+            "max_tokens": max_tokens,
+            "temperature": 0,
+        }));
+
+    if let Some(key) = &config.api_key {
+        request = request.bearer_auth(key);
+    }
+
+    let response = request.send().await.context("provider request failed")?;
+    let status = response.status();
+    let body = response.text().await.unwrap_or_default();
+    if !status.is_success() {
+        bail!("provider returned {status}: {}", truncate(&body, 300));
+    }
+
+    let value: Value = serde_json::from_str(&body).context("invalid provider response")?;
+    let content = extract_content(&value).context("provider returned no message")?;
+    let cleaned = strip_code_fences(content.trim());
+
+    if cleaned.is_empty() {
+        bail!("provider returned empty text");
+    }
+    Ok(cleaned.to_string())
+}
+
+fn extract_content(value: &Value) -> Option<String> {
+    let content = &value["choices"][0]["message"]["content"];
+
+    if let Some(text) = content.as_str() {
+        return Some(text.to_string());
+    }
+
+    if let Some(parts) = content.as_array() {
+        let mut text = String::new();
+        for part in parts {
+            if let Some(fragment) = part["text"].as_str() {
+                text.push_str(fragment);
+            }
+        }
+        if !text.is_empty() {
+            return Some(text);
+        }
+    }
+
+    None
+}
+
+fn strip_code_fences(text: &str) -> &str {
+    let trimmed = text.trim();
+    if let Some(rest) = trimmed.strip_prefix("```") {
+        let rest = rest.strip_prefix("text").unwrap_or(rest);
+        let rest = rest.strip_prefix('\n').unwrap_or(rest);
+        return rest.strip_suffix("```").unwrap_or(rest).trim();
+    }
+    trimmed
+}
+
+async fn profile(state: &AppState, capability: &str) -> Result<Option<ProfileRow>> {
+    Ok(sqlx::query_as::<_, ProfileRow>(
+        "SELECT id, base_url, model FROM provider_profiles
+         WHERE tenant_id = ?1 AND capability = ?2
+         LIMIT 1",
+    )
+    .bind(LOCAL_TENANT_ID)
+    .bind(capability)
+    .fetch_optional(&state.pool)
+    .await?)
+}
+
+async fn ensure_consent(state: &AppState, profile_id: &str, base_url: &str) -> Result<()> {
+    if is_local(base_url) {
+        return Ok(());
+    }
+
+    let consent: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM consents
+         WHERE provider_profile_id = ?1 AND scope = 'cloud_content' AND revoked_at IS NULL
+         ORDER BY granted_at DESC LIMIT 1",
+    )
+    .bind(profile_id)
+    .fetch_optional(&state.pool)
+    .await?;
+
+    if consent.is_none() {
+        bail!("Cloud processing consent has not been granted for this provider.");
+    }
+    Ok(())
+}
+
+pub fn is_local(base_url: &str) -> bool {
+    Url::parse(base_url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_string))
+        .map(|host| {
+            host == "localhost" || host == "::1" || host == "0.0.0.0" || host.starts_with("127.")
+        })
+        .unwrap_or(false)
+}
+
+fn vision_from_env() -> Option<VisionConfig> {
+    let base_url = std::env::var("VISION_BASE_URL")
+        .or_else(|_| std::env::var("OPENAI_BASE_URL"))
+        .ok()?;
+    let model = std::env::var("VISION_MODEL")
+        .or_else(|_| std::env::var("OPENAI_MODEL"))
+        .unwrap_or_else(|_| "gpt-4o-mini".to_string());
+    let api_key = std::env::var("VISION_API_KEY")
+        .or_else(|_| std::env::var("OPENAI_API_KEY"))
+        .ok();
+
+    Some(VisionConfig {
+        base_url,
+        model,
+        api_key,
+    })
+}
+
+fn audio_from_env() -> Option<AudioConfig> {
+    let base_url = std::env::var("AUDIO_BASE_URL").ok()?;
+    let model = std::env::var("AUDIO_MODEL").unwrap_or_else(|_| "whisper-1".to_string());
+    let api_key = std::env::var("AUDIO_API_KEY").ok();
+
+    Some(AudioConfig {
+        base_url,
+        model,
+        api_key,
+    })
+}
+
+fn endpoint(base_url: &str, path: &str) -> String {
+    format!("{}/{}", base_url.trim_end_matches('/'), path)
+}
+
+fn client() -> Result<reqwest::Client> {
+    Ok(reqwest::Client::builder()
+        .timeout(Duration::from_secs(180))
+        .build()?)
+}
+
+fn truncate(value: &str, max_chars: usize) -> String {
+    let value = value.replace('\n', " ");
+    if value.chars().count() <= max_chars {
+        value
+    } else {
+        let mut result: String = value.chars().take(max_chars).collect();
+        result.push('…');
+        result
+    }
+}

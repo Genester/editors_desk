@@ -29,7 +29,9 @@ COPY --from=ui /ui/dist ./static
 RUN touch src/main.rs && cargo build --release --features embed-ui
 
 # ---- runtime ----
-FROM debian:bookworm-slim
+# Match the builder's Debian release (rust:1.100-slim is trixie) so the binary's
+# glibc requirement is satisfied.
+FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl libgomp1 libstdc++6 \
     && rm -rf /var/lib/apt/lists/* \

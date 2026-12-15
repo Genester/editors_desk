@@ -169,7 +169,28 @@ make lint       # clippy (-D warnings) + oxlint
 make build      # release binary + production frontend bundle
 make package    # single binary with the embedded UI
 make docker-up  # build and start the single-container app on :8080
+make e2e        # Playwright smoke suite in Docker against the app container
 ```
 
 On low-memory machines, parallel linking can be killed by the OOM killer; use
 `CARGO_BUILD_JOBS=1 make test-backend` (or `cargo test -j1`).
+
+### Browser end-to-end tests
+
+`make e2e` installs frontend dependencies, starts the Docker container on
+`:8080`, and runs the Playwright suite in the official Playwright image, so no
+Chromium libraries are needed on the host. The suite covers loading the app,
+upload → insert source → autosave → reload, citation provenance, Markdown/DOCX/
+PDF downloads, and the settings dialog.
+
+To run the suite against an already-running server instead:
+
+```sh
+cd frontend
+E2E_BASE_URL=http://127.0.0.1:8080 bun run test:e2e
+```
+
+That path requires browsers to be installed (`bunx playwright install
+--with-deps chromium`). Without `E2E_BASE_URL`, Playwright starts the backend
+itself with `make dev-backend`. Test artifacts land in `frontend/test-results/`
+and `frontend/playwright-report/` (git-ignored).

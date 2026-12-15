@@ -10,12 +10,14 @@ FRONTEND_PORT ?= 5173
 
 .PHONY: help install dev dev-backend dev-frontend check build test test-backend test-frontend lint fmt clean \
         setup-whisper package backup restore docker-build docker-up docker-down \
-        docker-logs
+        docker-logs e2e
 
 WHISPER_DIR ?= $(HOME)/.local/share/editors-desk/tools/whisper
 WHISPER_MODEL ?= ggml-base.en.bin
 DATA_DIR ?= $(HOME)/.local/share/editors-desk
 BACKUP_DIR ?= $(HOME)/.local/share/editors-desk-backups
+# Keep in sync with @playwright/test in frontend/package.json.
+PLAYWRIGHT_IMAGE ?= mcr.microsoft.com/playwright:v1.66.0-noble
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -108,3 +110,18 @@ docker-down: ## Stop the stack and remove containers
 
 docker-logs: ## Follow logs from all services
 	docker compose logs -f
+
+e2e: ## Run Playwright smoke tests in Docker against the app container on :8080
+	cd frontend && bun install --frozen-lockfile
+	docker compose up -d --build
+	@echo "Waiting for http://127.0.0.1:$(BACKEND_PORT)/api/health"
+	@for i in $$(seq 1 120); do \
+		curl -fsS http://127.0.0.1:$(BACKEND_PORT)/api/health >/dev/null 2>&1 && break; \
+		sleep 1; \
+	done
+	docker run --rm --network host \
+		--user "$(shell id -u):$(shell id -g)" \
+		-e HOME=/tmp \
+		-e E2E_BASE_URL=http://127.0.0.1:$(BACKEND_PORT) \
+		-v "$(CURDIR)/frontend:/work" -w /work \
+		$(PLAYWRIGHT_IMAGE) npx playwright test $(E2E_ARGS)

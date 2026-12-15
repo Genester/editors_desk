@@ -2,7 +2,8 @@
 
 **Repository:** <https://github.com/Genester/editors_desk> (private)
 **Branch:** `main` · **Latest feature commit:** `b43ee7f`
-**Status:** v1 feature set implemented (Phases 0–5); pilot not yet run.
+**Status:** v1 feature set implemented (Phases 0–5); Docker image and Playwright
+smoke suite verified on arm64; pilot not yet run.
 
 This document summarizes the work completed in this session, the decisions that
 are now locked in, everything that was deliberately deferred, and a prioritized
@@ -83,6 +84,16 @@ provider-agnostic (BYO key), and every destructive AI action is snapshotted.
   organize/generate/rewrite, snapshots, Markdown appendix, DOCX/PDF endpoints.
 - Frontend: **17 Vitest tests** (API client, Settings dialog, DraftEditor
   provenance/autosave, organize→generate flow, diff accept, word diff).
+- Browser E2E: **3 Playwright tests** (`frontend/e2e/smoke.spec.ts`) — app loads
+  with backend health, upload → insert source → citation provenance → autosave →
+  reload, Markdown/DOCX/PDF downloads, settings dialog Escape. Run with
+  `make e2e` (official Playwright image, no host Chromium needed) or
+  `E2E_BASE_URL=... bun run test:e2e` against a running server.
+- Docker: image built and container verified end-to-end on arm64 — health, UI,
+  hashed assets, SPA fallback, 404s, upload/extraction, draft + citation,
+  MD/DOCX/PDF exports, snapshots, restart persistence, volume ownership. Fixed
+  a builder/runtime glibc mismatch (runtime moved to `debian:trixie-slim` to
+  match `rust:1.100-slim`).
 - Verified manually: packaged binary (UI/assets/SPA fallback/404), backup/restore
   round-trip, real Whisper transcription, Vite proxy, `make check/test/lint`.
 - `cargo fmt --check`, clippy (`-D warnings`, also with `embed-ui`) clean.
@@ -121,6 +132,8 @@ frontend/
   src/components/       DocumentView, DraftEditor, AIDialogs, SettingsDialog
   src/lib/wordDiff.ts   word-level diff
   src/**/*.test.*       Vitest suite
+  e2e/                  Playwright smoke tests
+  playwright.config.ts  E2E config (E2E_BASE_URL or `make dev-backend`)
 docs/                   00 vision … 04 roadmap (this handover = 05)
 compose.yaml            single app container
 Makefile                dev/check/test/package/backup/restore/docker
@@ -201,10 +214,12 @@ Makefile                dev/check/test/package/backup/restore/docker
 
 ### E. Testing and CI
 
-- **No Playwright/browser E2E tests** — tracked as GitHub issue **#1**; needs CI
-  (`ubuntu-latest` + `playwright install --with-deps chromium`) or Docker because
-  this ARM host lacks Chromium libraries.
-- No accessibility automated tests or screen-reader manual audit.
+- **Playwright smoke suite exists but is not wired into CI yet** — issue **#1**.
+  Locally it runs in the official Playwright container; CI should use
+  `ubuntu-latest` + `playwright install --with-deps chromium` (or the same
+  container) and start the app as a background service.
+- No accessibility automated tests or screen-reader manual audit (the Playwright
+  suite only checks that the settings dialog closes on Escape).
 - No load/performance tests against NFR targets.
 - No fuzzing/property tests for parsers (Markdown, DOCX/PDF, uploads).
 - No migration up/down or corrupted-DB tests; migrations are forward-only.
@@ -212,9 +227,9 @@ Makefile                dev/check/test/package/backup/restore/docker
 - No Windows/macOS testing.
 - No GitHub Actions workflows (test, lint, docker build, release).
 - Frontend coverage is thin (17 tests); much of DocumentView/Settings UI is only
-  type-checked.
-- Docker image never built (daemon off), so the new single-container path is
-  untested end-to-end.
+  type-checked. Browser coverage is 3 smoke tests, not a full regression suite.
+- Docker image verified manually on arm64 only; amd64 build, CI builds, and
+  registry publishing are still untested.
 
 ### F. Performance, data, observability
 
@@ -242,9 +257,10 @@ Makefile                dev/check/test/package/backup/restore/docker
 
 ### H. Deployment and operations
 
-- Docker build unverified; arm64 image and whisper-in-container are untested.
+- Docker image verified manually on arm64; amd64 image, CI builds, and whisper-in-
+  container are untested.
 - No compose profile/volume wiring for local Whisper (`WHISPER_BIN`/model mount);
-  audio in Docker will report “not installed” until configured.
+  audio in Docker reports “not installed” until configured (next task).
 - No systemd service, TLS termination, reverse proxy, or upgrade procedure.
 - No CI/CD, image registry, versioning, or release artifacts.
 - `make package` requires `cmake`/model only for audio; the binary itself is
@@ -266,12 +282,13 @@ Makefile                dev/check/test/package/backup/restore/docker
 ## 6. Recommended next-session plan
 
 ### P0 — Pilot readiness (1–2 sessions)
-1. **Build and test the Docker image** (`make docker-up`), including data volume
-   permissions and health check; add a whisper mount profile.
+1. ~~Build and test the Docker image (`make docker-up`), including data volume
+   permissions and health check~~ **Done** (arm64; glibc mismatch fixed). Still
+   to do: add a whisper mount/profile and verify audio inside the container.
 2. **Add CI**: GitHub Actions for `make check`, `make test`, clippy/fmt, frontend
    build, Docker build, and Playwright (issue #1).
-3. **Playwright smoke suite** (issue #1): upload → insert → autosave/reload →
-   citation → export; settings/consent; mocked OCR/ASR.
+3. ~~Playwright smoke suite (issue #1)~~ **Done** — 3 tests, `make e2e`. Still to
+   do: wire into CI and extend with settings/consent and mocked OCR/ASR.
 4. **Real-provider validation** with one cloud vision/chat key and one local
    Whisper base.en run; record quality/cost notes.
 5. **Pilot runbook**: install paths, backup/restore, provider consent text,
@@ -297,23 +314,29 @@ Makefile                dev/check/test/package/backup/restore/docker
 ## 7. Environment notes (this machine)
 
 - Rust via rustup (`~/.cargo/bin`, also added to fish config); Bun 1.4.5; Node 26.
-- **Docker CLI installed but daemon not running / user not in `docker` group.**
-  To test containers: `sudo systemctl enable --now docker` and
-  `sudo usermod -aG docker "$USER"` (then re-login/`newgrp docker`).
-- No Chromium/system browser libraries; Playwright must run in CI or Docker.
+- **Docker daemon is running and the user is in the `docker` group** (verified).
+  `make docker-up` works; the runtime image is `debian:trixie-slim` to match the
+  `rust:1.100-slim` builder's glibc.
+- **Playwright runs in Docker** via `make e2e` (official
+  `mcr.microsoft.com/playwright:v1.66.0-noble`, which has arm64 images), so the
+  host still does not need Chromium libraries. Keep the image tag in sync with
+  `@playwright/test` in `frontend/package.json`.
 - `cmake` is not installed system-wide. Whisper was built in `/tmp/opencode/whisper`
   with a downloaded cmake; `make setup-whisper` documents the real setup path.
+  (That temp build is gone; whisper-in-Docker is the next task.)
 - Debug linking is memory-hungry; use `CARGO_BUILD_JOBS=1 make test-backend` if
   the linker is OOM-killed.
 - Data dir: `~/.local/share/editors-desk` (SQLite + originals + `secrets.json`).
+  In Docker it is the `editors-desk_editors_data` volume mounted at `/data`.
 - Useful commands:
 
 ```sh
 make dev                 # backend :8080 + Vite :5173
 make check && make test  # typecheck + 25 backend + 17 frontend tests
+make e2e                 # Playwright smoke suite in Docker (needs app container)
 make package             # single binary with embedded UI
-make docker-up           # single container on :8080 (needs Docker daemon)
-make setup-whisper       # whisper.cpp + base.en model
+make docker-up           # single container on :8080
+make setup-whisper       # whisper.cpp + base.en model (host)
 make backup              # tar of the data directory
 ```
 
@@ -330,8 +353,10 @@ make backup              # tar of the data directory
 
 ## 9. Quick resume checklist
 
-- [ ] Pull `main` and run `make check && make test`.
-- [ ] Confirm the Docker daemon and build the image.
-- [ ] Open GitHub issue #1 and start the Playwright setup.
+- [x] Pull `main` and run `make check && make test`.
+- [x] Confirm the Docker daemon and build the image.
+- [x] Run the Playwright smoke suite (`make e2e`).
+- [ ] Open GitHub issue #1 and wire Playwright into CI.
+- [ ] Add whisper-in-Docker (compose profile/mount) and verify audio.
 - [ ] Run one real AI provider through organize → generate → rewrite.
 - [ ] Schedule the pilot and prepare the runbook/consent text.

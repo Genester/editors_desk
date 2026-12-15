@@ -1,0 +1,110 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+
+// Documents created by the suite are removed through the API afterwards so the
+// persistent Docker volume does not accumulate test data.
+const createdDocumentIds: string[] = []
+
+test.afterEach(async ({ request }) => {
+  for (const id of createdDocumentIds.splice(0)) {
+    await request.delete(`/api/documents/${id}`)
+  }
+})
+
+async function createDocument(
+  page: Page,
+  request: APIRequestContext,
+  title: string,
+): Promise<string> {
+  await page.getByRole('button', { name: 'New document' }).click()
+
+  const titleInput = page.getByLabel('Document title')
+  await expect(titleInput).toHaveValue('Untitled document')
+  await titleInput.fill(title)
+  await titleInput.press('Enter')
+
+  await expect(page.locator('.document-item', { hasText: title })).toBeVisible()
+
+  const response = await request.get('/api/documents')
+  expect(response.ok()).toBeTruthy()
+  const documents = (await response.json()) as { id: string; title: string }[]
+  const document = documents.find((item) => item.title === title)
+  expect(document, `document ${title} should exist`).toBeTruthy()
+  createdDocumentIds.push(document!.id)
+  return document!.id
+}
+
+test('loads the app and reports backend health', async ({ page }) => {
+  await page.goto('/')
+
+  await expect(page.getByRole('heading', { name: 'Editors Desk' })).toBeVisible()
+  await expect(page.getByText(/backend ok/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New document' })).toBeVisible()
+})
+
+test('upload, insert source, autosave, reload, and export', async ({ page, request }) => {
+  const title = `E2E ${Date.now()}`
+  const firstParagraph = 'First paragraph from the uploaded source.'
+  const secondParagraph = 'Second paragraph stays in the same block flow.'
+
+  await page.goto('/')
+  await createDocument(page, request, title)
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(`${firstParagraph}\n\n${secondParagraph}\n`),
+  })
+
+  const sourceCard = page.locator('.source-card', { hasText: 'notes.txt' })
+  await expect(sourceCard.locator('.badge')).toHaveText('ready', { timeout: 30_000 })
+
+  await sourceCard.getByRole('button', { name: 'Insert', exact: true }).click()
+
+  const editor = page.getByLabel('Draft editor')
+  await expect(editor).toContainText(firstParagraph)
+  await expect(editor).toContainText(secondParagraph)
+  await expect(editor.locator('[data-sources="1"]')).toHaveCount(2)
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 15_000 })
+
+  // Reload proves the draft was persisted and provenance survived the round trip.
+  await page.reload()
+  await page.locator('.document-item', { hasText: title }).click()
+  await expect(editor).toContainText(firstParagraph)
+  await expect(editor.locator('[data-sources="1"]')).toHaveCount(2)
+
+  // Markdown export with the sources appendix.
+  await page.getByRole('checkbox', { name: 'sources' }).check()
+  const markdownDownload = page.waitForEvent('download')
+  await page.getByRole('button', { name: '.md', exact: true }).click()
+  const markdown = await markdownDownload
+  expect(markdown.suggestedFilename()).toBe(`${title}.md`)
+  const markdownBody = readFileSync((await markdown.path())!, 'utf8')
+  expect(markdownBody).toContain(firstParagraph)
+  expect(markdownBody).toContain('## Sources')
+  expect(markdownBody).toContain('notes.txt')
+
+  // DOCX and PDF are generated server-side; check their magic bytes.
+  const docxDownload = page.waitForEvent('download')
+  await page.getByRole('button', { name: '.docx', exact: true }).click()
+  const docx = await docxDownload
+  expect(docx.suggestedFilename()).toBe(`${title}.docx`)
+  expect(readFileSync((await docx.path())!).subarray(0, 2).toString()).toBe('PK')
+
+  const pdfDownload = page.waitForEvent('download')
+  await page.getByRole('button', { name: '.pdf', exact: true }).click()
+  const pdf = await pdfDownload
+  expect(pdf.suggestedFilename()).toBe(`${title}.pdf`)
+  expect(readFileSync((await pdf.path())!).subarray(0, 4).toString()).toBe('%PDF')
+})
+
+test('settings dialog opens and closes with Escape', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Settings' }).click()
+
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+})

@@ -235,8 +235,11 @@ Makefile                dev/check/test/e2e/package/backup/restore/docker
 - No migration up/down or corrupted-DB tests; migrations are forward-only.
 - No concurrency tests for autosave/snapshot races.
 - No Windows/macOS testing; CI is Ubuntu-only.
-- CI does not yet run security/dependency scans or a release/publish workflow,
-  and branch protection is not configured.
+- CI does not yet run security/dependency scans or a release/publish workflow.
+  Branch protection/rulesets are unavailable on this private repo without GitHub
+  Pro (both APIs return 403); decided on 2026-12-15 to defer enforcement and
+  keep CI-only. All PRs run the four PR-eligible checks; docs-only pushes to
+  `main` skip CI via `paths-ignore`.
 - Frontend coverage is thin (17 tests); much of DocumentView/Settings UI is only
   type-checked. Browser coverage is 3 smoke tests, not a full regression suite.
 - Docker image verified manually on arm64 and built in CI (amd64); amd64 runtime
@@ -304,8 +307,9 @@ Makefile                dev/check/test/e2e/package/backup/restore/docker
 2. ~~**Add CI**: GitHub Actions for `make check`, `make test`, clippy/fmt, frontend
    build, Docker build, and Playwright (issue #1)~~ **Done** in
    `.github/workflows/ci.yml` (Docker/Whisper built in CI; first GitHub run
-   green). Remaining: branch protection, dependency/security scans, release
-   workflow.
+   green). Remaining: branch protection (blocked by private-repo Free plan;
+   requires GitHub Pro or making the repo public), dependency/security scans,
+   release workflow.
 3. ~~Playwright smoke suite (issue #1)~~ **Done** — 3 tests, `make e2e`. Still to
    do: wire into CI and extend with settings/consent and mocked OCR/ASR.
 4. **Real-provider validation** with one cloud vision/chat key and one local
@@ -348,6 +352,10 @@ Makefile                dev/check/test/e2e/package/backup/restore/docker
   the linker is OOM-killed.
 - Data dir: `~/.local/share/editors-desk` (SQLite + originals + `secrets.json`).
   In Docker it is the `editors-desk_editors_data` volume mounted at `/data`.
+- GitHub repo is private on a Free plan: branch protection and rulesets APIs
+  return 403 ("Upgrade to GitHub Pro or make this repository public"). CI is the
+  current enforcement mechanism; reapply protection if the repo is made public
+  or upgraded.
 - Useful commands:
 
 ```sh

@@ -1,0 +1,21 @@
+name: editors-desk
+
+services:
+  backend:
+    build: ./backend
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8080"
+      RUST_LOG: info,editors_desk_backend=debug,tower_http=debug
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "3000:80"
+    restart: unless-stopped

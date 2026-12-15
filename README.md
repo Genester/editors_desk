@@ -3,6 +3,9 @@
 A full-stack starter: a **Rust (axum)** API backend and a **React + TypeScript**
 frontend built and served with **Bun**.
 
+> **Product docs:** see [docs/](docs/README.md) for the vision, functional and
+> non-functional requirements, architecture, and roadmap.
+
 ## Layout
 
 ```

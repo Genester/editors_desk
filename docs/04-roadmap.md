@@ -1,0 +1,144 @@
+# Editors Desk — Roadmap and Open Questions
+
+**Status:** Draft v0.1 · 2026-12-15
+
+## Current state
+
+- Repository scaffolded: axum backend, React/TS/Bun frontend, Makefile, Docker
+  Compose, health endpoint (`GET /api/health`).
+- Vision, functional, non-functional, and architecture drafts written (this set).
+- Nothing beyond the health check is implemented yet.
+
+## Delivery phases
+
+Each phase ends with a demoable result and passing checks (`make check`,
+`make test`, `make lint`). Phases are ordered by dependency and risk.
+
+### Phase 0 — Foundation (done)
+
+Repo, toolchain, docs, health endpoint, Docker/Make workflow.
+
+**Exit:** `make check` and the compose health check pass.
+
+### Phase 1 — Ingestion and storage
+
+- SQLite schema + migrations (`tenants`, `users`, `documents`, `sources`,
+  `extractions`, `jobs`) and seeded local tenant/user.
+- Document list/create/rename/delete.
+- Upload (picker + drag-and-drop) for text, Markdown, DOCX, PDF; content sniffing,
+  size limits, checksums, atomic writes.
+- Stable source numbering; statuses; retry.
+- Synchronous extraction for text/MD; async jobs for DOCX/PDF.
+- Source panel: list, metadata, extracted-text preview, original download.
+
+**Exit:** upload one file of each Phase-1 type; text is extracted; restarting the
+server preserves everything; originals are byte-identical (checksum test).
+
+### Phase 2 — Media: OCR and transcription
+
+- Provider abstraction for audio (OpenAI-compatible `/audio/transcriptions` and a
+  local Whisper option).
+- Image OCR (local Tesseract baseline; optional vision-model path).
+- Transcript segments with timestamps; PDFs without a text layer fall back to OCR.
+- Progress, cancellation, retries, per-source error states.
+
+**Exit:** a photo of notes and a voice memo both become readable, numbered
+sources; failed processing never loses the original; a local-only configuration
+works without external calls.
+
+### Phase 3 — Draft editor with provenance
+
+- Block-based rich-text editor (Tiptap/ProseMirror proposed) with headings,
+  paragraphs, lists, emphasis, links.
+- Source panel ↔ editor interaction: insert source text, automatic block links,
+  citation chips, click-to-reveal original.
+- Autosave, undo/redo, word count, unresolved-citation handling.
+- Markdown export and clipboard copy.
+
+**Exit:** every block is linked or marked "new"; deleting a source flags its
+citations without changing draft text; reload preserves the draft exactly.
+
+### Phase 4 — AI assistance
+
+- Provider settings, connection test, consent flow, secret storage.
+- Organize: outline/grouping/dedup proposal with accept/reject.
+- Draft generation with validated `[n]` citations.
+- Grammar/spelling and style/tone rewrites on selection or block, with diff
+  preview and cancel.
+- Draft version snapshots before AI writes; restore.
+
+**Exit:** generating from three sources produces a fully cited draft; rejected or
+cancelled actions leave the draft unchanged; no unknown citation numbers reach the
+editor; cloud consent is enforced.
+
+### Phase 5 — Export, packaging, pilot
+
+- DOCX and PDF export with golden-file tests; optional sources appendix.
+- Named Docker volume for data, backup/restore command and docs.
+- Accessibility pass (keyboard, screen reader, contrast) and error-message review.
+- Single-binary or compose-based install guide for pilot users.
+- Pilot with real documents; collect voice-preservation and provenance feedback.
+
+**Exit:** pilot users complete the full journey; no data-loss incidents; WCAG 2.1
+AA spot-check passes; backups restore successfully.
+
+## Later (post-v1)
+
+- Reusable source library across documents.
+- Sentence/time-level provenance UI (data already captured in `segments`).
+- Multi-user collaboration, comments, review/approval.
+- Accounts, organizations, billing (multi-tenant).
+- Live inline suggestions; custom house-style profiles.
+- Publishing integrations (WordPress, Ghost, CMS APIs).
+- Desktop packaging (Tauri), mobile capture app.
+- Additional languages and language-specific grammar rules.
+
+## Critical path and dependencies
+
+```text
+Phase 1 (storage/ingestion)
+   └─> Phase 2 (media) ──> Phase 4 (AI draft needs transcripts/OCR)
+   └─> Phase 3 (editor/provenance) ──> Phase 4 (AI writes into blocks)
+                                        └─> Phase 5 (export/pilot)
+```
+
+Phase 3 can start in parallel with Phase 2 once the source model is stable.
+Phase 4 depends on both media extraction (for non-text sources) and the block
+model (for citations).
+
+## Risks to schedule
+
+| Risk | Phase | Mitigation |
+| --- | --- | --- |
+| OCR/transcription quality varies | 2 | Show originals; allow corrections; provider choice. |
+| Editor/provenance complexity | 3 | Start with paragraph-level links; defer sentence mapping. |
+| Citation reliability of models | 4 | Validate server-side; repair/retry; flag unresolved. |
+| DOCX/PDF fidelity | 5 | Golden files; simple default templates; preview. |
+| Scope creep (collab, library) | all | Enforce non-goals; keep seams only. |
+
+## Open questions
+
+These need product decisions; defaults below are what the docs currently assume.
+
+| # | Question | Current assumption | Impact if changed |
+| --- | --- | --- | --- |
+| Q1 | Do we ship with no AI provider configured (BYO key), or bundle a proxy/credits? | BYO key; app works offline except AI actions | Onboarding, cost model, privacy story, backend surface |
+| Q2 | Default OCR: local Tesseract, or a vision LLM? | Tesseract default, vision optional | Install size, quality, offline capability |
+| Q3 | Default transcription: local Whisper, or cloud? | Configurable; local recommended for privacy | Setup effort, speed, image size |
+| Q4 | Which PDF export engine: Typst, headless Chromium, or Pandoc? | Evaluate Typst first | Dependency size, fidelity, CI complexity |
+| Q5 | Are the proposed limits right (50 MB/file, 2 h audio, 100 sources, 500 pages)? | As written, configurable | UX, storage, processing time |
+| Q6 | Where should data live by default, and is a built-in backup UI needed in v1? | OS data dir; documented backup command | Onboarding, support burden |
+| Q7 | Should exports include a "Sources" appendix by default? | Off by default, opt-in | Editorial workflow expectations |
+| Q8 | Is soft delete/trash required in v1? | Hard delete with confirmation | Data safety, schema |
+| Q9 | Are draft version snapshots required in v1, or only before AI actions? | Snapshots before AI actions | Storage, editor complexity |
+| Q10 | Is the project open source, and under what license? | Undecided; affects docs and provider defaults | Community, contributions, legal |
+| Q11 | Who are the pilot users and what is the target date? | Not set | Phase 5 scheduling, acceptance |
+| Q12 | Should the app mark user-typed text as "new" automatically or let the user tag it? | Automatic by edit origin | Provenance UX |
+| Q13 | Is a rich-text editor (Tiptap) the right v1, or Markdown-first editing? | Rich text with Markdown export | Editor effort, export fidelity, user expectations |
+| Q14 | One-shot draft generation or section-by-section? | One-shot with section regenerate (S) | Quality, cost, latency |
+| Q15 | Should duplicate-source detection be v1 (checksum) or later? | v1 checksum dedupe prompt (S) | Storage, UX |
+
+## Next step
+
+Confirm the open questions that affect Phase 1–2 (Q1, Q2, Q3, Q5, Q6, Q12), then
+start Phase 1 with the schema and upload pipeline.

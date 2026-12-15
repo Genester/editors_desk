@@ -5,7 +5,7 @@ A **Rust (axum)** API and a **React + TypeScript** frontend built with **Bun**.
 
 > **Product docs:** [vision](docs/00-vision.md), [functional](docs/01-functional-requirements.md),
 > [non-functional](docs/02-non-functional-requirements.md), [architecture](docs/03-architecture.md),
-> [roadmap](docs/04-roadmap.md).
+> [roadmap](docs/04-roadmap.md), [handover](docs/05-handover.md).
 
 ## Status
 

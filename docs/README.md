@@ -9,6 +9,7 @@ Start with the vision, then requirements, then design.
 | [02-non-functional-requirements.md](02-non-functional-requirements.md) | Performance, security, privacy, reliability, accessibility, ops, cost. |
 | [03-architecture.md](03-architecture.md) | System design, data model, API, AI gateway, pipelines, deployment, ADRs. |
 | [04-roadmap.md](04-roadmap.md) | Phased delivery plan, risks, and open product questions. |
+| [05-handover.md](05-handover.md) | Session handover: what shipped, verification, gaps, and next steps. |
 
 **Status:** all documents are Draft v0.1 and should be revised as decisions are
 made. Open questions are tracked in [04-roadmap.md](04-roadmap.md#open-questions).

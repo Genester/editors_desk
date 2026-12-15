@@ -233,3 +233,102 @@ export async function exportMarkdown(documentId: string): Promise<Blob> {
   }
   return response.blob()
 }
+
+export type OutlineSection = {
+  title: string
+  summary: string
+  source_numbers: number[]
+}
+
+export type OrganizeProposal = {
+  sections: OutlineSection[]
+  duplicates: { source_numbers: number[]; reason: string }[]
+  notes: string
+}
+
+export type GeneratedDraft = {
+  draft: Draft
+  snapshot_id: string | null
+  warnings: string[]
+}
+
+export type SnapshotSummary = {
+  id: string
+  reason: string
+  created_at: string
+  block_count: number
+}
+
+export type RewriteInput = {
+  block_id: string
+  text: string
+  mode: 'grammar' | 'style'
+  instruction?: string
+}
+
+export function organizeSources(
+  documentId: string,
+  signal?: AbortSignal,
+): Promise<OrganizeProposal> {
+  return request(`/api/documents/${documentId}/ai/organize`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+    signal,
+  })
+}
+
+export function generateDraft(
+  documentId: string,
+  outline?: OutlineSection[],
+  signal?: AbortSignal,
+): Promise<GeneratedDraft> {
+  return request(`/api/documents/${documentId}/ai/draft`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(outline ? { outline: { sections: outline } } : {}),
+    signal,
+  })
+}
+
+export function rewriteBlock(
+  documentId: string,
+  input: RewriteInput,
+  signal?: AbortSignal,
+): Promise<{ rewritten: string }> {
+  return request(`/api/documents/${documentId}/ai/rewrite`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+    signal,
+  })
+}
+
+export function createSnapshot(
+  documentId: string,
+  reason: string,
+): Promise<SnapshotSummary> {
+  return request(`/api/documents/${documentId}/snapshots`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason }),
+  })
+}
+
+export function listSnapshots(documentId: string): Promise<SnapshotSummary[]> {
+  return request(`/api/documents/${documentId}/snapshots`)
+}
+
+export function restoreSnapshot(
+  documentId: string,
+  snapshotId: string,
+): Promise<Draft> {
+  return request(
+    `/api/documents/${documentId}/snapshots/${snapshotId}/restore`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    },
+  )
+}

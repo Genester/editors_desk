@@ -1,13 +1,28 @@
-import { act, render, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createRef } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getDraft, saveDraft, type Source } from '../api'
+import {
+  createSnapshot,
+  generateDraft,
+  getDraft,
+  organizeSources,
+  rewriteBlock,
+  saveDraft,
+  type Source,
+} from '../api'
 import { DraftEditor, type DraftEditorHandle } from './DraftEditor'
 
 vi.mock('../api', () => ({
   getDraft: vi.fn(),
   saveDraft: vi.fn(),
   exportMarkdown: vi.fn(),
+  organizeSources: vi.fn(),
+  generateDraft: vi.fn(),
+  rewriteBlock: vi.fn(),
+  createSnapshot: vi.fn(),
+  listSnapshots: vi.fn(),
+  restoreSnapshot: vi.fn(),
 }))
 
 const source: Source = {
@@ -38,6 +53,12 @@ beforeEach(() => {
     version_id: 'version-1',
     updated_at: '2026-01-01T00:00:00Z',
     blocks: [],
+  })
+  vi.mocked(createSnapshot).mockResolvedValue({
+    id: 'snapshot-1',
+    reason: 'before AI rewrite',
+    created_at: '2026-01-01T00:00:00Z',
+    block_count: 1,
   })
 })
 
@@ -78,6 +99,124 @@ describe('DraftEditor', () => {
     expect(sourced?.sources).toEqual([1])
     expect(JSON.stringify(sourced?.content)).toContain('Hello from source')
     expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('organizes notes and generates a draft from the outline', async () => {
+    vi.mocked(organizeSources).mockResolvedValue({
+      sections: [
+        { title: 'Opening', summary: 'Set the scene', source_numbers: [1] },
+      ],
+      duplicates: [],
+      notes: 'Use the first note.',
+    })
+    vi.mocked(generateDraft).mockResolvedValue({
+      draft: {
+        version_id: 'version-2',
+        updated_at: '2026-01-01T00:00:00Z',
+        blocks: [
+          {
+            id: 'generated-1',
+            position: 0,
+            block_type: 'paragraph',
+            content: {
+              type: 'paragraph',
+              attrs: { blockId: 'generated-1', origin: 'ai', sources: [1] },
+              content: [{ type: 'text', text: 'Generated body.' }],
+            },
+            origin: 'ai',
+            sources: [{ seq_no: 1, resolved: true }],
+          },
+        ],
+      },
+      snapshot_id: 'snapshot-1',
+      warnings: ['Unknown citation [9] was dropped.'],
+    })
+
+    const user = userEvent.setup()
+    render(
+      <DraftEditor
+        documentId="doc-1"
+        title="Draft"
+        sources={[source]}
+        onRevealSource={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    await waitFor(() =>
+      expect(document.querySelector('.ProseMirror')).toBeInTheDocument(),
+    )
+    await waitFor(() => expect(getDraft).toHaveBeenCalledOnce())
+
+    await user.click(screen.getByRole('button', { name: 'Organize notes' }))
+    expect(await screen.findByText('Opening')).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: 'Generate draft from outline' }),
+    )
+
+    await waitFor(() => expect(generateDraft).toHaveBeenCalled())
+    expect(vi.mocked(generateDraft).mock.calls[0][1]).toEqual([
+      { title: 'Opening', summary: 'Set the scene', source_numbers: [1] },
+    ])
+    await waitFor(() =>
+      expect(document.querySelector('.ProseMirror')).toHaveTextContent(
+        'Generated body.',
+      ),
+    )
+    expect(
+      await screen.findByText(/Unknown citation \[9\] was dropped/),
+    ).toBeInTheDocument()
+  })
+
+  it('shows a diff and applies an accepted rewrite', async () => {
+    vi.mocked(getDraft).mockResolvedValue({
+      version_id: 'version-1',
+      updated_at: '2026-01-01T00:00:00Z',
+      blocks: [
+        {
+          id: 'block-1',
+          position: 0,
+          block_type: 'paragraph',
+          content: {
+            type: 'paragraph',
+            attrs: { blockId: 'block-1', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'Original text.' }],
+          },
+          origin: 'new',
+          sources: [],
+        },
+      ],
+    })
+    vi.mocked(rewriteBlock).mockResolvedValue({ rewritten: 'Better text.' })
+
+    const user = userEvent.setup()
+    render(
+      <DraftEditor
+        documentId="doc-1"
+        title="Draft"
+        sources={[source]}
+        onRevealSource={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    await waitFor(() =>
+      expect(document.querySelector('.ProseMirror')).toHaveTextContent(
+        'Original text.',
+      ),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Fix grammar' }))
+    expect(await screen.findByText('Suggested rewrite')).toBeInTheDocument()
+    expect(document.querySelector('.diff-view')).toHaveTextContent('Better text.')
+
+    await user.click(screen.getByRole('button', { name: 'Accept rewrite' }))
+    await waitFor(() =>
+      expect(document.querySelector('.ProseMirror')).toHaveTextContent(
+        'Better text.',
+      ),
+    )
+    expect(createSnapshot).toHaveBeenCalledWith('doc-1', 'before AI rewrite')
   })
 
   it('loads an existing draft with citation attributes', async () => {

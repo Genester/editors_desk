@@ -1,7 +1,9 @@
+pub mod ai;
 pub mod audio;
 pub mod config;
 pub mod db;
 pub mod draft_models;
+pub mod draft_store;
 pub mod error;
 pub mod extract;
 pub mod jobs;

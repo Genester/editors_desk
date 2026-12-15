@@ -15,12 +15,23 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  createSnapshot,
   exportMarkdown,
+  generateDraft,
   getDraft,
+  listSnapshots,
+  organizeSources,
+  restoreSnapshot,
+  rewriteBlock,
   saveDraft,
+  type Draft,
   type DraftBlockInput,
+  type OrganizeProposal,
+  type OutlineSection,
+  type SnapshotSummary,
   type Source,
 } from '../api'
+import { DiffDialog, HistoryDialog, OrganizeDialog } from './AIDialogs'
 
 type Props = {
   documentId: string
@@ -140,6 +151,16 @@ export const DraftEditor = forwardRef(function DraftEditor(
   const [wordCount, setWordCount] = useState(0)
   const [selection, setSelection] = useState<SelectionInfo | null>(null)
   const [copied, setCopied] = useState(false)
+  const [organize, setOrganize] = useState<OrganizeProposal | null>(null)
+  const [suggestion, setSuggestion] = useState<{
+    original: string
+    suggested: string
+    pos: number
+  } | null>(null)
+  const [snapshots, setSnapshots] = useState<SnapshotSummary[] | null>(null)
+  const [aiBusy, setAiBusy] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
   const loadedRef = useRef(false)
   const savingRef = useRef(false)
   const pendingRef = useRef(false)
@@ -357,6 +378,260 @@ export const DraftEditor = forwardRef(function DraftEditor(
     }
   }
 
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+    }
+  }, [])
+
+  async function flushDraft(): Promise<boolean> {
+    if (!editor || !loadedRef.current) return true
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    try {
+      await saveDraft(documentId, serialize(editor))
+      return true
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+      return false
+    }
+  }
+
+  function applyDraft(draft: Draft) {
+    if (!editor) return
+    const content: JSONContent =
+      draft.blocks.length > 0
+        ? {
+            type: 'doc',
+            content: draft.blocks.map((block) => block.content as JSONContent),
+          }
+        : { type: 'doc', content: [{ type: 'paragraph' }] }
+
+    editor.commands.setContent(content, false)
+    setWordCount(countWords(editor.getText()))
+    setSelection(readSelection(editor))
+    setStatus('saved')
+  }
+
+  function startRequest(): AbortController {
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    setAiBusy(true)
+    setNotice(null)
+    return controller
+  }
+
+  function finishRequest() {
+    setAiBusy(false)
+    abortRef.current = null
+  }
+
+  function cancelAi() {
+    abortRef.current?.abort()
+    abortRef.current = null
+    setAiBusy(false)
+  }
+
+  function isAbortError(error: unknown): boolean {
+    return (
+      error instanceof DOMException
+        ? error.name === 'AbortError'
+        : error instanceof Error && error.name === 'AbortError'
+    )
+  }
+
+  async function runOrganize() {
+    const controller = startRequest()
+    try {
+      setOrganize(await organizeSources(documentId, controller.signal))
+    } catch (error) {
+      if (!isAbortError(error)) {
+        onError(error instanceof Error ? error.message : String(error))
+      }
+    } finally {
+      finishRequest()
+    }
+  }
+
+  async function runGenerate(outline?: OutlineSection[]) {
+    if (!editor) return
+    if (
+      editor.getText().trim() &&
+      !window.confirm(
+        'Replace the current draft with a new AI draft? A snapshot is saved first.',
+      )
+    ) {
+      return
+    }
+
+    if (!(await flushDraft())) return
+
+    const controller = startRequest()
+    try {
+      const result = await generateDraft(documentId, outline, controller.signal)
+      applyDraft(result.draft)
+      setOrganize(null)
+      setNotice(
+        result.warnings.length > 0
+          ? result.warnings.join(' ')
+          : 'Draft generated from your sources.',
+      )
+    } catch (error) {
+      if (!isAbortError(error)) {
+        onError(error instanceof Error ? error.message : String(error))
+      }
+    } finally {
+      finishRequest()
+    }
+  }
+
+  function currentBlockForRewrite(): {
+    pos: number
+    size: number
+    text: string
+    id: string
+  } | null {
+    if (!editor) return null
+    ensureBlockIds(editor)
+
+    const { from } = editor.state.selection
+    const resolved = editor.state.doc.resolve(from)
+    if (resolved.depth < 1) return null
+
+    const pos = resolved.before(1)
+    const node = editor.state.doc.nodeAt(pos)
+    if (!node) return null
+
+    if (!['paragraph', 'heading', 'codeBlock'].includes(node.type.name)) {
+      onError('Select a paragraph, heading, or code block to rewrite.')
+      return null
+    }
+
+    const blockId = node.attrs.blockId as string | undefined
+    if (!blockId) {
+      onError('This block is not ready yet; try again in a moment.')
+      return null
+    }
+
+    return { pos, size: node.nodeSize, text: node.textContent, id: blockId }
+  }
+
+  async function runRewrite(mode: 'grammar' | 'style') {
+    if (!editor) return
+    const target = currentBlockForRewrite()
+    if (!target) return
+
+    let instruction: string | undefined
+    if (mode === 'style') {
+      const answer = window.prompt(
+        'How should this block change?',
+        'More concise and clear, preserving my voice',
+      )
+      if (answer === null) return
+      instruction = answer.trim() || undefined
+    }
+
+    const controller = startRequest()
+    try {
+      const result = await rewriteBlock(
+        documentId,
+        {
+          block_id: target.id,
+          text: target.text,
+          mode,
+          instruction,
+        },
+        controller.signal,
+      )
+
+      if (result.rewritten.trim() === target.text.trim()) {
+        setNotice('No changes were suggested.')
+        return
+      }
+
+      setSuggestion({
+        original: target.text,
+        suggested: result.rewritten,
+        pos: target.pos,
+      })
+    } catch (error) {
+      if (!isAbortError(error)) {
+        onError(error instanceof Error ? error.message : String(error))
+      }
+    } finally {
+      finishRequest()
+    }
+  }
+
+  async function acceptRewrite() {
+    if (!editor || !suggestion) return
+    if (!(await flushDraft())) return
+
+    setAiBusy(true)
+    try {
+      await createSnapshot(documentId, 'before AI rewrite')
+      const node = editor.state.doc.nodeAt(suggestion.pos)
+      if (!node || node.textContent !== suggestion.original) {
+        throw new Error('The block changed while the suggestion was open. Try again.')
+      }
+
+      const content = suggestion.suggested
+        ? editor.schema.text(suggestion.suggested)
+        : null
+      const replacement = node.type.create({ ...node.attrs }, content)
+      editor.view.dispatch(
+        editor.state.tr.replaceWith(
+          suggestion.pos,
+          suggestion.pos + node.nodeSize,
+          replacement,
+        ),
+      )
+      setSuggestion(null)
+      setNotice('Rewrite applied. The previous draft was snapshotted.')
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setAiBusy(false)
+    }
+  }
+
+  async function openHistory() {
+    setAiBusy(true)
+    try {
+      setSnapshots(await listSnapshots(documentId))
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setAiBusy(false)
+    }
+  }
+
+  async function handleRestore(snapshotId: string) {
+    if (
+      !window.confirm(
+        'Restore this snapshot? The current draft is snapshotted first.',
+      )
+    ) {
+      return
+    }
+    if (!(await flushDraft())) return
+
+    setAiBusy(true)
+    try {
+      const draft = await restoreSnapshot(documentId, snapshotId)
+      applyDraft(draft)
+      setSnapshots(null)
+      setNotice('Snapshot restored.')
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setAiBusy(false)
+    }
+  }
+
   const unresolved = selection
     ? selection.sources.filter(
         (seqNo) => !sources.some((source) => source.seq_no === seqNo),
@@ -365,6 +640,65 @@ export const DraftEditor = forwardRef(function DraftEditor(
 
   return (
     <section className="editor-shell" aria-label="Draft">
+      {notice ? (
+        <div className="ai-notice" role="status">
+          <span>{notice}</span>
+          <button type="button" className="link small" onClick={() => setNotice(null)}>
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+
+      <div className="ai-bar">
+        <span className="ai-label">AI</span>
+        <button
+          type="button"
+          className="link small"
+          disabled={aiBusy}
+          onClick={() => void runOrganize()}
+        >
+          Organize notes
+        </button>
+        <button
+          type="button"
+          className="link small"
+          disabled={aiBusy}
+          onClick={() => void runGenerate()}
+        >
+          Generate draft
+        </button>
+        <button
+          type="button"
+          className="link small"
+          disabled={aiBusy}
+          onClick={() => void runRewrite('grammar')}
+        >
+          Fix grammar
+        </button>
+        <button
+          type="button"
+          className="link small"
+          disabled={aiBusy}
+          onClick={() => void runRewrite('style')}
+        >
+          Style…
+        </button>
+        <span className="toolbar-spacer" />
+        <button
+          type="button"
+          className="link small"
+          disabled={aiBusy}
+          onClick={() => void openHistory()}
+        >
+          History
+        </button>
+        {aiBusy ? (
+          <button type="button" className="link small" onClick={cancelAi}>
+            Cancel
+          </button>
+        ) : null}
+      </div>
+
       <div className="editor-toolbar" role="toolbar" aria-label="Formatting">
         <ToolbarButton
           title="Bold"
@@ -524,6 +858,34 @@ export const DraftEditor = forwardRef(function DraftEditor(
           </span>
         )}
       </div>
+
+      {organize ? (
+        <OrganizeDialog
+          proposal={organize}
+          busy={aiBusy}
+          onGenerate={(sections) => void runGenerate(sections)}
+          onClose={() => setOrganize(null)}
+        />
+      ) : null}
+
+      {suggestion ? (
+        <DiffDialog
+          original={suggestion.original}
+          suggested={suggestion.suggested}
+          busy={aiBusy}
+          onAccept={() => void acceptRewrite()}
+          onReject={() => setSuggestion(null)}
+        />
+      ) : null}
+
+      {snapshots ? (
+        <HistoryDialog
+          snapshots={snapshots}
+          busy={aiBusy}
+          onRestore={(snapshotId) => void handleRestore(snapshotId)}
+          onClose={() => setSnapshots(null)}
+        />
+      ) : null}
     </section>
   )
 })

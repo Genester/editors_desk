@@ -20,6 +20,13 @@ pub struct VisionConfig {
 }
 
 #[derive(Clone, Debug)]
+pub struct ChatConfig {
+    pub base_url: String,
+    pub model: String,
+    pub api_key: Option<String>,
+}
+
+#[derive(Clone, Debug)]
 pub struct AudioConfig {
     pub base_url: String,
     pub model: String,
@@ -63,6 +70,26 @@ pub async fn audio_remote_config(state: &AppState) -> Result<Option<AudioConfig>
     }
 
     Ok(audio_from_env())
+}
+
+pub async fn chat_config(state: &AppState) -> Result<ChatConfig> {
+    for capability in ["chat", "vision"] {
+        if let Some(row) = profile(state, capability).await? {
+            ensure_consent(state, &row.id, &row.base_url).await?;
+            let api_key = state.secrets.get(&row.id).await?;
+            return Ok(ChatConfig {
+                base_url: row.base_url,
+                model: row.model,
+                api_key,
+            });
+        }
+    }
+
+    if let Some(config) = chat_from_env() {
+        return Ok(config);
+    }
+
+    bail!("No text model is configured. Add a provider in Settings to use AI actions.")
 }
 
 pub async fn test_vision(config: &VisionConfig) -> Result<String> {
@@ -186,6 +213,25 @@ fn prepare_image(bytes: &[u8]) -> Result<(Vec<u8>, &'static str)> {
 }
 
 async fn post_chat(config: &VisionConfig, messages: Value, max_tokens: u32) -> Result<String> {
+    chat(
+        &ChatConfig {
+            base_url: config.base_url.clone(),
+            model: config.model.clone(),
+            api_key: config.api_key.clone(),
+        },
+        messages,
+        max_tokens,
+        0.0,
+    )
+    .await
+}
+
+pub async fn chat(
+    config: &ChatConfig,
+    messages: Value,
+    max_tokens: u32,
+    temperature: f32,
+) -> Result<String> {
     let client = client()?;
     let mut request = client
         .post(endpoint(&config.base_url, "chat/completions"))
@@ -193,7 +239,7 @@ async fn post_chat(config: &VisionConfig, messages: Value, max_tokens: u32) -> R
             "model": config.model,
             "messages": messages,
             "max_tokens": max_tokens,
-            "temperature": 0,
+            "temperature": temperature,
         }));
 
     if let Some(key) = &config.api_key {
@@ -303,6 +349,24 @@ fn vision_from_env() -> Option<VisionConfig> {
         .ok();
 
     Some(VisionConfig {
+        base_url,
+        model,
+        api_key,
+    })
+}
+
+fn chat_from_env() -> Option<ChatConfig> {
+    let base_url = std::env::var("CHAT_BASE_URL")
+        .or_else(|_| std::env::var("OPENAI_BASE_URL"))
+        .ok()?;
+    let model = std::env::var("CHAT_MODEL")
+        .or_else(|_| std::env::var("OPENAI_MODEL"))
+        .unwrap_or_else(|_| "gpt-4o-mini".to_string());
+    let api_key = std::env::var("CHAT_API_KEY")
+        .or_else(|_| std::env::var("OPENAI_API_KEY"))
+        .ok();
+
+    Some(ChatConfig {
         base_url,
         model,
         api_key,

@@ -4,7 +4,7 @@ use axum::{
     response::IntoResponse,
 };
 
-use crate::{error::AppError, markdown, routes::draft, state::AppState};
+use crate::{draft_store, error::AppError, markdown, state::AppState};
 
 pub async fn markdown_export(
     State(state): State<AppState>,
@@ -18,7 +18,7 @@ pub async fn markdown_export(
 
     let title = title.ok_or(AppError::NotFound("document"))?;
 
-    let draft = draft::fetch_draft(&state, &document_id).await?;
+    let draft = draft_store::fetch_draft(&state, &document_id).await?;
     let blocks: Vec<serde_json::Value> = draft
         .blocks
         .into_iter()

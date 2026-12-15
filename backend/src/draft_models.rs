@@ -1,5 +1,21 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct DraftBlockInput {
+    pub id: String,
+    pub block_type: String,
+    pub content: Value,
+    pub origin: String,
+    #[serde(default)]
+    pub sources: Vec<i64>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SaveDraft {
+    #[serde(default)]
+    pub blocks: Vec<DraftBlockInput>,
+}
 
 #[derive(Debug, Serialize)]
 pub struct BlockSourceRef {
@@ -22,4 +38,19 @@ pub struct Draft {
     pub version_id: Option<String>,
     pub updated_at: Option<String>,
     pub blocks: Vec<DraftBlock>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SnapshotSummary {
+    pub id: String,
+    pub reason: String,
+    pub created_at: String,
+    pub block_count: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct GeneratedDraft {
+    pub draft: Draft,
+    pub snapshot_id: Option<String>,
+    pub warnings: Vec<String>,
 }

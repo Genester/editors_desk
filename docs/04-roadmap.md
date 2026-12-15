@@ -34,7 +34,15 @@
     citations preserved when a source is deleted.
 - Frontend test harness: Vitest + happy-dom + Testing Library, covering the API
   client, settings dialog, and the Tiptap provenance/autosave pipeline.
-- Next: Phase 4 (explicit AI actions: organize, draft generation, grammar/style).
+- Phase 4 implemented:
+  - Organize: outline/duplicate proposal with source references.
+  - Generate draft: Markdown → ProseMirror blocks, validated `[n]` citations,
+    automatic snapshot before replacement.
+  - Grammar/style rewrites on a block with word-level diff preview and
+    accept/reject; snapshot before applying.
+  - Draft snapshots (create/list/restore) and a History dialog.
+  - Chat provider resolution (`chat` → vision → env) with consent enforcement.
+- Next: Phase 5 (DOCX/PDF export, packaging, accessibility pass, pilot).
 
 ## Delivery phases
 

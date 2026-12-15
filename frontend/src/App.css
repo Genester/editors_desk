@@ -825,3 +825,142 @@ button:disabled {
     border-color: #2563eb;
   }
 }
+
+.ai-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid #e5e7eb;
+  background: #f8fafc;
+}
+
+.ai-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #6b7280;
+}
+
+.ai-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-size: 0.8rem;
+}
+
+.outline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.outline-list p {
+  margin: 0.15rem 0 0.35rem;
+  color: #4b5563;
+  font-size: 0.9rem;
+}
+
+.plain-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.85rem;
+}
+
+.diff-view {
+  max-height: 320px;
+  overflow: auto;
+  padding: 0.75rem 1rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fcfcfd;
+  line-height: 1.6;
+}
+
+.diff-view ins {
+  background: #d1fae5;
+  text-decoration: none;
+}
+
+.diff-view del {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.snapshot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.snapshot-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.snapshot-list button {
+  padding: 0.35rem 0.7rem;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.chip.static {
+  cursor: default;
+  background: #f3f4f6;
+}
+
+@media (prefers-color-scheme: dark) {
+  .ai-bar {
+    background: #111827;
+    border-color: #1e293b;
+  }
+
+  .ai-notice {
+    background: #172554;
+    border-color: #1e3a8a;
+    color: #dbeafe;
+  }
+
+  .diff-view {
+    background: #111827;
+    border-color: #1e293b;
+  }
+
+  .diff-view ins {
+    background: #064e3b;
+  }
+
+  .diff-view del {
+    background: #7f1d1d;
+    color: #fecaca;
+  }
+
+  .snapshot-list li {
+    border-color: #1e293b;
+  }
+
+  .snapshot-list button {
+    background: #111827;
+    border-color: #334155;
+  }
+}

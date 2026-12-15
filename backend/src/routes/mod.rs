@@ -8,6 +8,7 @@ use tower_http::{cors::CorsLayer, trace::TraceLayer};
 
 use crate::state::AppState;
 
+pub mod ai;
 pub mod documents;
 pub mod draft;
 pub mod export;
@@ -65,6 +66,17 @@ pub fn router(state: AppState) -> Router {
             "/api/documents/{id}/export/markdown",
             get(export::markdown_export),
         )
+        .route(
+            "/api/documents/{id}/snapshots",
+            get(draft::list_snapshots).post(draft::create_snapshot),
+        )
+        .route(
+            "/api/documents/{id}/snapshots/{snapshot_id}/restore",
+            post(draft::restore_snapshot),
+        )
+        .route("/api/documents/{id}/ai/organize", post(ai::organize))
+        .route("/api/documents/{id}/ai/draft", post(ai::generate))
+        .route("/api/documents/{id}/ai/rewrite", post(ai::rewrite))
         .route("/api/settings/providers", get(settings::list_providers))
         .route(
             "/api/settings/providers/{capability}",

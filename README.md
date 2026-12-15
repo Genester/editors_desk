@@ -23,7 +23,10 @@ Phase 1 (ingestion) and Phase 2 (media) are implemented:
 - [x] Autosave, undo/redo, word count, source insertion and citation chips
 - [x] Per-block origin/source overrides and unresolved-citation handling
 - [x] Markdown export and copy-to-clipboard
-- [ ] AI writing actions, DOCX/PDF exports (Phases 4–5)
+- [x] AI actions: organize notes, generate a cited draft, grammar/style rewrites
+- [x] Diff preview with accept/reject, draft snapshots, and snapshot restore
+- [x] Citation validation (unknown source numbers are dropped and reported)
+- [ ] DOCX/PDF exports, packaging, pilot (Phase 5)
 
 ## Layout
 
@@ -75,6 +78,7 @@ Open <http://localhost:5173>. Vite proxies `/api` to the backend.
 | `MAX_SOURCES_PER_DOCUMENT` | `50` | backend |
 | `MAX_PDF_PAGES` | `300` | backend |
 | `MAX_AUDIO_SECONDS` | `3600` | backend |
+| `CHAT_BASE_URL` / `CHAT_MODEL` / `CHAT_API_KEY` | unset | backend (AI writing; falls back to the vision provider or `OPENAI_*`) |
 | `VISION_BASE_URL` / `OPENAI_BASE_URL` | unset | backend (env fallback for OCR) |
 | `VISION_MODEL` / `OPENAI_MODEL` | `gpt-4o-mini` | backend |
 | `VISION_API_KEY` / `OPENAI_API_KEY` | unset | backend |
@@ -102,6 +106,15 @@ stopped.
   install, or set `AUDIO_BASE_URL` / `AUDIO_MODEL` / `AUDIO_API_KEY` to use an
   OpenAI-compatible remote transcription API instead.
 
+### AI writing actions
+
+The editor exposes **Organize notes**, **Generate draft**, **Fix grammar**,
+**Style…**, and **History**. Text actions use the `chat` provider profile when
+configured, otherwise the configured vision provider, otherwise `CHAT_*` /
+`OPENAI_*` environment variables. Every generation snapshots the current draft
+first; accepted rewrites also snapshot before applying. Unknown `[n]` citations
+returned by the model are dropped and reported.
+
 ## API (Phase 1)
 
 | Method | Path | Purpose |
@@ -116,6 +129,11 @@ stopped.
 | `POST` | `/api/sources/{id}/retry` | Retry failed extraction |
 | `GET/PUT` | `/api/documents/{id}/draft` | Load / autosave the draft |
 | `GET` | `/api/documents/{id}/export/markdown` | Markdown download |
+| `POST` | `/api/documents/{id}/ai/organize` | Proposed outline and duplicates |
+| `POST` | `/api/documents/{id}/ai/draft` | Generate a cited draft (snapshots first) |
+| `POST` | `/api/documents/{id}/ai/rewrite` | Grammar/style suggestion for a block |
+| `GET/POST` | `/api/documents/{id}/snapshots` | List / create snapshots |
+| `POST` | `/api/documents/{id}/snapshots/{sid}/restore` | Restore a snapshot |
 | `GET` | `/api/settings/providers` | Provider profiles (keys redacted) |
 | `PUT/DELETE` | `/api/settings/providers/{capability}` | Configure/remove a provider |
 | `POST` | `/api/settings/providers/{capability}/test` | Test provider / Whisper status |

@@ -15,6 +15,8 @@ pub enum AppError {
     Unsupported(String),
     #[error("{0}")]
     NotImplemented(String),
+    #[error("{0}")]
+    Upstream(String),
     #[error(transparent)]
     Database(#[from] sqlx::Error),
     #[error(transparent)]
@@ -55,6 +57,9 @@ impl IntoResponse for AppError {
                 "not_implemented",
                 message.clone(),
             ),
+            AppError::Upstream(message) => {
+                (StatusCode::BAD_GATEWAY, "upstream_error", message.clone())
+            }
             AppError::Database(sqlx::Error::RowNotFound) => (
                 StatusCode::NOT_FOUND,
                 "not_found",

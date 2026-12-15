@@ -2,8 +2,9 @@
 
 **Repository:** <https://github.com/Genester/editors_desk> (private)
 **Branch:** `main` · **Latest feature commit:** `b43ee7f`
-**Status:** v1 feature set implemented (Phases 0–5); Docker image and Playwright
-smoke suite verified on arm64; pilot not yet run.
+**Status:** v1 feature set implemented (Phases 0–5); Docker, Playwright, and
+Whisper-in-Docker verified on arm64; CI workflow added (first GitHub run
+pending); pilot not yet run.
 
 This document summarizes the work completed in this session, the decisions that
 are now locked in, everything that was deliberately deferred, and a prioritized
@@ -96,6 +97,11 @@ provider-agnostic (BYO key), and every destructive AI action is snapshotted.
   match `rust:1.100-slim`). The opt-in `runtime-whisper` image bundles
   whisper.cpp v1.9.6 + `ggml-base.en.bin`; the JFK sample transcribed correctly
   (11 s audio → 20 s wall time on this arm64 CPU, `duration_ms` stored).
+- CI: `.github/workflows/ci.yml` runs backend fmt/clippy/tests, frontend
+  typecheck/lint/Vitest/build, Playwright on `ubuntu-latest` (disposable data
+  directory, artifacts on failure), and a Docker build + health smoke test. The
+  Whisper image builds on `main` and via `workflow_dispatch`. Validated locally
+  with actionlint and the same backend+Vite E2E stack; not yet run on GitHub.
 - Verified manually: packaged binary (UI/assets/SPA fallback/404), backup/restore
   round-trip, real Whisper transcription, Vite proxy, `make check/test/lint`.
 - `cargo fmt --check`, clippy (`-D warnings`, also with `embed-ui`) clean.
@@ -138,7 +144,8 @@ frontend/
   playwright.config.ts  E2E config (E2E_BASE_URL or `make dev-backend`)
 docs/                   00 vision … 04 roadmap (this handover = 05)
 compose.yaml            single app container
-Makefile                dev/check/test/package/backup/restore/docker
+Makefile                dev/check/test/e2e/package/backup/restore/docker
+.github/workflows/      CI: backend, frontend, Playwright, Docker
 ```
 
 ## 5. Known gaps and omissions
@@ -216,22 +223,23 @@ Makefile                dev/check/test/package/backup/restore/docker
 
 ### E. Testing and CI
 
-- **Playwright smoke suite exists but is not wired into CI yet** — issue **#1**.
-  Locally it runs in the official Playwright container; CI should use
-  `ubuntu-latest` + `playwright install --with-deps chromium` (or the same
-  container) and start the app as a background service.
+- **Playwright is wired into CI (issue #1)** — 3 smoke tests run on
+  `ubuntu-latest` against the real backend and Vite with a disposable data
+  directory. Coverage is still thin: no consent/OCR/ASR mocks, no drag-and-drop,
+  no provenance toggles, no keyboard-only toolbar pass.
 - No accessibility automated tests or screen-reader manual audit (the Playwright
   suite only checks that the settings dialog closes on Escape).
 - No load/performance tests against NFR targets.
 - No fuzzing/property tests for parsers (Markdown, DOCX/PDF, uploads).
 - No migration up/down or corrupted-DB tests; migrations are forward-only.
 - No concurrency tests for autosave/snapshot races.
-- No Windows/macOS testing.
-- No GitHub Actions workflows (test, lint, docker build, release).
+- No Windows/macOS testing; CI is Ubuntu-only.
+- CI does not yet run security/dependency scans or a release/publish workflow,
+  and branch protection is not configured.
 - Frontend coverage is thin (17 tests); much of DocumentView/Settings UI is only
   type-checked. Browser coverage is 3 smoke tests, not a full regression suite.
-- Docker image verified manually on arm64 only; amd64 build, CI builds, and
-  registry publishing are still untested.
+- Docker image verified manually on arm64 and built in CI (amd64); amd64 runtime
+  behaviour and registry publishing are still untested.
 
 ### F. Performance, data, observability
 
@@ -291,8 +299,11 @@ Makefile                dev/check/test/package/backup/restore/docker
    ~~Add a whisper mount/profile and verify audio inside the container~~ **Done**
    via the `runtime-whisper` target (`make docker-up-whisper`), validated with
    the JFK sample.
-2. **Add CI**: GitHub Actions for `make check`, `make test`, clippy/fmt, frontend
-   build, Docker build, and Playwright (issue #1).
+2. ~~**Add CI**: GitHub Actions for `make check`, `make test`, clippy/fmt, frontend
+   build, Docker build, and Playwright (issue #1)~~ **Done** in
+   `.github/workflows/ci.yml` (Docker/Whisper built in CI; first GitHub run still
+   pending). Remaining: branch protection, dependency/security scans, release
+   workflow.
 3. ~~Playwright smoke suite (issue #1)~~ **Done** — 3 tests, `make e2e`. Still to
    do: wire into CI and extend with settings/consent and mocked OCR/ASR.
 4. **Real-provider validation** with one cloud vision/chat key and one local
@@ -364,7 +375,8 @@ make backup              # tar of the data directory
 - [x] Pull `main` and run `make check && make test`.
 - [x] Confirm the Docker daemon and build the image.
 - [x] Run the Playwright smoke suite (`make e2e`).
-- [ ] Open GitHub issue #1 and wire Playwright into CI.
+- [x] Open GitHub issue #1 and wire Playwright into CI.
 - [x] Add whisper-in-Docker and verify audio (`make docker-up-whisper`).
+- [ ] Push the CI commits and confirm the first GitHub Actions run is green.
 - [ ] Run one real AI provider through organize → generate → rewrite.
 - [ ] Schedule the pilot and prepare the runbook/consent text.

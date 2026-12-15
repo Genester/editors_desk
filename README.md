@@ -197,6 +197,12 @@ E2E_BASE_URL=http://127.0.0.1:8080 bun run test:e2e
 ```
 
 That path requires browsers to be installed (`bunx playwright install
---with-deps chromium`). Without `E2E_BASE_URL`, Playwright starts the backend
-itself with `make dev-backend`. Test artifacts land in `frontend/test-results/`
-and `frontend/playwright-report/` (git-ignored).
+--with-deps chromium`). Without `E2E_BASE_URL`, Playwright starts the Rust
+backend and the Vite dev server itself, using a disposable `.e2e-data/` SQLite
+directory that is removed afterwards. Test artifacts land in
+`frontend/test-results/` and `frontend/playwright-report/` (git-ignored).
+
+CI (`.github/workflows/ci.yml`) runs backend fmt/clippy/tests, frontend
+typecheck/lint/Vitest/build, Playwright on `ubuntu-latest` (with a disposable
+data directory), and a Docker build + health smoke test. The larger Whisper
+image is built and checked on `main` and via manual dispatch.

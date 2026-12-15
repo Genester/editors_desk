@@ -268,14 +268,15 @@ Makefile                dev/check/test/e2e/package/backup/restore/docker
 
 ### H. Deployment and operations
 
-- Docker image verified manually on arm64; amd64 image, CI builds, and registry
-  publishing are untested.
+- Docker image verified manually on arm64 and built/health-checked in CI (amd64);
+  amd64 runtime behaviour and registry publishing are untested.
 - Local Whisper is opt-in (`DOCKER_TARGET=runtime-whisper` / `make
   docker-up-whisper`): it bundles whisper.cpp v1.9.6 + `ggml-base.en.bin`, adds
   roughly 280 MB to the image and several build minutes. Only base.en is baked
   in; other models need a rebuild or mounted `WHISPER_BIN`/`WHISPER_MODEL`.
 - No systemd service, TLS termination, reverse proxy, or upgrade procedure.
-- No CI/CD, image registry, versioning, or release artifacts.
+- CI runs checks/builds, but there is no CD: no image registry, versioning, or
+  release artifacts.
 - `make package` requires `cmake`/model only for audio; the binary itself is
   self-contained for UI.
 - On low-memory machines, parallel debug linking can OOM; use

@@ -14,7 +14,18 @@ import {
 import { DocumentView } from './components/DocumentView'
 import { SettingsDialog } from './components/SettingsDialog'
 
+const SIDEBAR_STORAGE_KEY = 'editors-desk-sidebar-collapsed'
+
+function getInitialSidebarCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
 function App() {
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(getInitialSidebarCollapsed)
   const [documents, setDocuments] = useState<DocumentSummary[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState<DocumentDetail | null>(null)
@@ -24,6 +35,18 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   const handleError = useCallback((message: string) => setError(message), [])
+
+  function toggleSidebar() {
+    setSidebarCollapsed((current) => {
+      const next = !current
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next))
+      } catch {
+        // Storage may be unavailable; keep the toggle working for this session.
+      }
+      return next
+    })
+  }
 
   const loadDocuments = useCallback(async () => {
     try {
@@ -116,14 +139,26 @@ function App() {
   }
 
   return (
-    <div className="app">
+    <div className={`app ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <aside className="sidebar">
-        <div className="brand">
-          <h1>Editors Desk</h1>
-          <p>Notes in. Voice intact. Sources traceable.</p>
+      <aside className={`sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
+        <div className="sidebar-header">
+          <div className="brand">
+            <h1>Editors Desk</h1>
+            <p>Notes in. Voice intact. Sources traceable.</p>
+          </div>
+          <button
+            type="button"
+            className="sidebar-toggle"
+            onClick={toggleSidebar}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!sidebarCollapsed}
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            <span aria-hidden="true">{sidebarCollapsed ? '›' : '‹'}</span>
+          </button>
         </div>
 
         <button type="button" className="primary" onClick={handleCreate}>

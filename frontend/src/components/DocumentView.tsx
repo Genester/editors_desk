@@ -88,101 +88,112 @@ export function DocumentView({
   }
 
   return (
-    <article className="document-view">
-      <header className="document-header">
-        <input
-          className="title-input"
-          value={title}
-          aria-label="Document title"
-          onChange={(event) => setTitle(event.target.value)}
-          onBlur={commitTitle}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.currentTarget.blur()
-          }}
-        />
-        <button
-          type="button"
-          className="danger ghost"
-          onClick={() => void onDeleteDocument(detail.document.id)}
-        >
-          Delete document
-        </button>
-      </header>
-
-      <section
-        className={`dropzone ${dragging ? 'dragging' : ''} ${uploading ? 'busy' : ''}`}
-        onDragOver={(event) => {
-          event.preventDefault()
-          setDragging(true)
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(event) => {
-          event.preventDefault()
-          setDragging(false)
-          void handleFiles(event.dataTransfer.files)
-        }}
-      >
-        <input
-          ref={inputRef}
-          type="file"
-          accept={ACCEPTED}
-          multiple
-          className="visually-hidden"
-          onChange={(event) => {
-            if (event.target.files) void handleFiles(event.target.files)
-            event.target.value = ''
-          }}
-        />
-        <p>
-          <strong>{uploading ? 'Uploading…' : 'Drop notes here'}</strong> or{' '}
-          <button type="button" className="link" onClick={() => inputRef.current?.click()}>
-            choose files
+    <div className="workspace">
+      <article className="document-view">
+        <header className="document-header">
+          <input
+            className="title-input"
+            value={title}
+            aria-label="Document title"
+            onChange={(event) => setTitle(event.target.value)}
+            onBlur={commitTitle}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur()
+            }}
+          />
+          <button
+            type="button"
+            className="danger ghost"
+            onClick={() => void onDeleteDocument(detail.document.id)}
+          >
+            Delete document
           </button>
-        </p>
-        <p className="muted small">
-          Text, Markdown, DOCX, PDF, images, and audio · up to 20 MB each.
-        </p>
-      </section>
+        </header>
 
-      <DraftEditor
-        key={detail.document.id}
-        ref={editorRef}
-        documentId={detail.document.id}
-        title={detail.document.title}
-        sources={detail.sources}
-        onRevealSource={handleRevealSource}
-        onError={onError}
-      />
+        <DraftEditor
+          key={detail.document.id}
+          ref={editorRef}
+          documentId={detail.document.id}
+          title={detail.document.title}
+          sources={detail.sources}
+          onRevealSource={handleRevealSource}
+          onError={onError}
+        />
+      </article>
 
-      <section aria-labelledby="sources-heading">
-        <h2 id="sources-heading" className="section-heading">
-          Sources <span className="muted">({detail.sources.length})</span>
-        </h2>
+      <aside className="source-sidebar" aria-label="Sources and uploads">
+        <section aria-label="Upload files">
+          <h2 className="section-heading">Upload files</h2>
+          <section
+            className={`dropzone ${dragging ? 'dragging' : ''} ${uploading ? 'busy' : ''}`}
+            onDragOver={(event) => {
+              event.preventDefault()
+              setDragging(true)
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(event) => {
+              event.preventDefault()
+              setDragging(false)
+              void handleFiles(event.dataTransfer.files)
+            }}
+          >
+            <input
+              ref={inputRef}
+              type="file"
+              accept={ACCEPTED}
+              multiple
+              className="visually-hidden"
+              onChange={(event) => {
+                if (event.target.files) void handleFiles(event.target.files)
+                event.target.value = ''
+              }}
+            />
+            <p>
+              <strong>{uploading ? 'Uploading…' : 'Drop notes here'}</strong> or{' '}
+              <button
+                type="button"
+                className="link"
+                onClick={() => inputRef.current?.click()}
+              >
+                choose files
+              </button>
+            </p>
+            <p className="muted small">
+              Text, Markdown, DOCX, PDF, images, and audio · up to 20 MB each.
+            </p>
+          </section>
+        </section>
 
-        {detail.sources.length === 0 ? (
-          <p className="muted">
-            No sources yet. Each upload gets a number and stays linked to the draft.
-          </p>
-        ) : (
-          <ul className="source-list">
-            {detail.sources.map((source) => (
-              <SourceItem
-                key={source.id}
-                source={source}
-                expanded={source.id === expandedId}
-                onToggle={() =>
-                  setExpandedId((current) => (current === source.id ? null : source.id))
-                }
-                onRefresh={onRefresh}
-                onError={onError}
-                onOpenSettings={onOpenSettings}
-                onInsert={handleInsertSource}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
-    </article>
+        <section aria-labelledby="sources-heading">
+          <h2 id="sources-heading" className="section-heading">
+            Sources <span className="muted">({detail.sources.length})</span>
+          </h2>
+
+          {detail.sources.length === 0 ? (
+            <p className="muted small">
+              No sources yet. Each upload gets a number and stays linked to the draft.
+            </p>
+          ) : (
+            <ul className="source-list">
+              {detail.sources.map((source) => (
+                <SourceItem
+                  key={source.id}
+                  source={source}
+                  expanded={source.id === expandedId}
+                  onToggle={() =>
+                    setExpandedId((current) => (current === source.id ? null : source.id))
+                  }
+                  onRefresh={onRefresh}
+                  onError={onError}
+                  onOpenSettings={onOpenSettings}
+                  onInsert={handleInsertSource}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      </aside>
+    </div>
   )
 }
 

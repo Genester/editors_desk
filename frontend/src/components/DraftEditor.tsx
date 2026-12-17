@@ -217,7 +217,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
       StarterKit,
       Link.configure({ openOnClick: false, autolink: true }),
       Placeholder.configure({
-        placeholder: 'Start writing, or insert a source from the panel below…',
+        placeholder: 'Start writing, or insert a source from the sources panel…',
       }),
       Provenance,
       EnsureBlockIds,

@@ -98,6 +98,35 @@ test('upload, insert source, autosave, reload, and export', async ({ page, reque
   expect(readFileSync((await pdf.path())!).subarray(0, 4).toString()).toBe('%PDF')
 })
 
+test('left sidebar collapses and sources live in a right sidebar', async ({ page, request }) => {
+  await page.goto('/')
+
+  await expect(page.getByRole('heading', { name: 'Editors Desk' })).toBeVisible()
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Editors Desk' })).toBeHidden()
+
+  // The collapsed state survives a reload.
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
+  await page.getByRole('button', { name: 'Expand sidebar' }).click()
+  await expect(page.getByRole('heading', { name: 'Editors Desk' })).toBeVisible()
+
+  await createDocument(page, request, `E2E Layout ${Date.now()}`)
+
+  const sourcesSidebar = page.getByRole('complementary', { name: 'Sources and uploads' })
+  await expect(sourcesSidebar).toBeVisible()
+  await expect(sourcesSidebar.getByRole('heading', { name: 'Upload files' })).toBeVisible()
+  await expect(sourcesSidebar.getByRole('heading', { name: /Sources/ })).toBeVisible()
+  await expect(sourcesSidebar.locator('input[type="file"]')).toBeAttached()
+
+  const editorBox = await page.locator('.editor-shell').boundingBox()
+  const sidebarBox = await sourcesSidebar.boundingBox()
+  expect(editorBox).not.toBeNull()
+  expect(sidebarBox).not.toBeNull()
+  expect(sidebarBox!.x).toBeGreaterThan(editorBox!.x)
+})
+
 test('settings dialog opens and closes with Escape', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Settings' }).click()

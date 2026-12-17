@@ -12,9 +12,15 @@ FRONTEND_PORT ?= 5173
         setup-whisper package backup restore docker-build docker-up docker-up-whisper docker-down \
         docker-logs e2e
 
-WHISPER_DIR ?= $(HOME)/.local/share/editors-desk/tools/whisper
-WHISPER_MODEL ?= ggml-base.en.bin
+# Keep in sync with dirs::data_dir() in backend/src/config.rs.
+ifeq ($(shell uname -s),Darwin)
+DATA_DIR ?= $(HOME)/Library/Application Support/editors-desk
+else
 DATA_DIR ?= $(HOME)/.local/share/editors-desk
+endif
+
+WHISPER_DIR ?= $(DATA_DIR)/tools/whisper
+WHISPER_MODEL ?= ggml-base.en.bin
 BACKUP_DIR ?= $(HOME)/.local/share/editors-desk-backups
 DOCKER_TARGET ?= runtime
 # Keep in sync with @playwright/test in frontend/package.json.
@@ -71,14 +77,14 @@ fmt: ## Format Rust code
 	cd backend && cargo fmt
 
 setup-whisper: ## Build whisper.cpp and download the base.en model (needs cmake + git)
-	@mkdir -p $(WHISPER_DIR)
-	@if [ ! -d $(WHISPER_DIR)/src ]; then git clone --depth 1 https://github.com/ggml-org/whisper.cpp $(WHISPER_DIR)/src; fi
+	@mkdir -p "$(WHISPER_DIR)"
+	@if [ ! -d "$(WHISPER_DIR)/src" ]; then git clone --depth 1 https://github.com/ggml-org/whisper.cpp "$(WHISPER_DIR)/src"; fi
 	@command -v cmake >/dev/null || { echo "cmake is required: https://cmake.org/download/"; exit 1; }
-	cmake -B $(WHISPER_DIR)/src/build -S $(WHISPER_DIR)/src -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF
-	cmake --build $(WHISPER_DIR)/src/build -j --target whisper-cli
-	@ln -sf $(WHISPER_DIR)/src/build/bin/whisper-cli $(WHISPER_DIR)/whisper-cli
-	@if [ ! -f $(WHISPER_DIR)/$(WHISPER_MODEL) ]; then \
-		curl -L -o $(WHISPER_DIR)/$(WHISPER_MODEL) \
+	cmake -B "$(WHISPER_DIR)/src/build" -S "$(WHISPER_DIR)/src" -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF
+	cmake --build "$(WHISPER_DIR)/src/build" -j --target whisper-cli
+	@ln -sf "$(WHISPER_DIR)/src/build/bin/whisper-cli" "$(WHISPER_DIR)/whisper-cli"
+	@if [ ! -f "$(WHISPER_DIR)/$(WHISPER_MODEL)" ]; then \
+		curl -L -o "$(WHISPER_DIR)/$(WHISPER_MODEL)" \
 		https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$(WHISPER_MODEL); \
 	fi
 	@echo "Whisper ready: $(WHISPER_DIR)"
@@ -89,15 +95,15 @@ clean: ## Remove build artifacts and installed frontend dependencies
 
 backup: ## Back up the data directory (stop the server first)
 	@if [ ! -d "$(DATA_DIR)" ]; then echo "No data directory at $(DATA_DIR)"; exit 1; fi
-	@mkdir -p $(BACKUP_DIR)
-	tar -czf $(BACKUP_DIR)/editors-desk-$$(date +%Y%m%d-%H%M%S).tar.gz \
-		-C "$(dir $(DATA_DIR))" "$(notdir $(DATA_DIR))"
+	@mkdir -p "$(BACKUP_DIR)"
+	tar -czf "$(BACKUP_DIR)/editors-desk-$$(date +%Y%m%d-%H%M%S).tar.gz" \
+		-C "$$(dirname "$(DATA_DIR)")" "$$(basename "$(DATA_DIR)")"
 	@echo "Backup written to $(BACKUP_DIR)"
 
 restore: ## Restore a backup: make restore BACKUP=path/to/backup.tar.gz
 	@if [ -z "$(BACKUP)" ]; then echo "usage: make restore BACKUP=path/to/backup.tar.gz"; exit 1; fi
 	@if [ -d "$(DATA_DIR)" ]; then echo "$(DATA_DIR) already exists; move it aside first."; exit 1; fi
-	tar -xzf $(BACKUP) -C "$(dir $(DATA_DIR))"
+	tar -xzf "$(BACKUP)" -C "$$(dirname "$(DATA_DIR)")"
 	@echo "Restored to $(DATA_DIR)"
 
 docker-build: ## Build the container image (DOCKER_TARGET=runtime by default)

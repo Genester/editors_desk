@@ -75,7 +75,7 @@ Open <http://localhost:5173>. Vite proxies `/api` to the backend.
 | --- | --- | --- |
 | `HOST` | `127.0.0.1` | backend |
 | `PORT` | `8080` | backend |
-| `EDITORS_DESK_DATA_DIR` | `~/.local/share/editors-desk` (OS data dir) | backend |
+| `EDITORS_DESK_DATA_DIR` | OS data dir: `~/.local/share/editors-desk` (Linux), `~/Library/Application Support/editors-desk` (macOS) | backend |
 | `MAX_FILE_BYTES` | `20971520` (20 MB) | backend |
 | `MAX_SOURCES_PER_DOCUMENT` | `50` | backend |
 | `MAX_PDF_PAGES` | `300` | backend |

@@ -8,6 +8,7 @@ import {
   type MediaStatus,
   type ProviderView,
 } from '../api'
+import { useTheme } from '../theme'
 
 type Props = {
   onClose: () => void
@@ -20,6 +21,7 @@ const DEFAULTS = {
 }
 
 export function SettingsDialog({ onClose, onError }: Props) {
+  const { theme, setTheme } = useTheme()
   const [providers, setProviders] = useState<ProviderView[]>([])
   const [media, setMedia] = useState<MediaStatus | null>(null)
   const [baseUrl, setBaseUrl] = useState(DEFAULTS.base_url)
@@ -139,6 +141,20 @@ export function SettingsDialog({ onClose, onError }: Props) {
             Close
           </button>
         </header>
+
+        <section className="settings-section">
+          <h3>Appearance</h3>
+          <label className="theme-toggle">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={theme === 'dark'}
+              onChange={(event) => setTheme(event.target.checked ? 'dark' : 'light')}
+            />
+            Dark mode
+          </label>
+          <p className="muted small">Switch between the Nord light and Nord dark themes.</p>
+        </section>
 
         <section className="settings-section">
           <h3>Vision provider (OCR)</h3>

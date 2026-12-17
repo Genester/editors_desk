@@ -8,6 +8,8 @@ import {
   testProvider,
 } from '../api'
 import { SettingsDialog } from './SettingsDialog'
+import { THEME_STORAGE_KEY } from '../theme'
+import { ThemeProvider } from '../ThemeProvider'
 
 vi.mock('../api', () => ({
   listProviders: vi.fn(),
@@ -23,6 +25,8 @@ const onClose = vi.fn()
 beforeEach(() => {
   onError.mockReset()
   onClose.mockReset()
+  localStorage.clear()
+  delete document.documentElement.dataset.theme
 
   vi.mocked(listProviders).mockResolvedValue([])
   vi.mocked(getMediaStatus).mockResolvedValue({
@@ -112,5 +116,28 @@ describe('SettingsDialog', () => {
     await screen.findByRole('dialog')
     await user.keyboard('{Escape}')
     expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('toggles between light and dark themes and persists the choice', async () => {
+    const user = userEvent.setup()
+    render(
+      <ThemeProvider>
+        <SettingsDialog onClose={onClose} onError={onError} />
+      </ThemeProvider>,
+    )
+
+    const toggle = await screen.findByRole('switch', { name: 'Dark mode' })
+    expect(toggle).not.toBeChecked()
+    expect(document.documentElement.dataset.theme).toBe('light')
+
+    await user.click(toggle)
+    expect(toggle).toBeChecked()
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark')
+
+    await user.click(toggle)
+    expect(toggle).not.toBeChecked()
+    expect(document.documentElement.dataset.theme).toBe('light')
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light')
   })
 })

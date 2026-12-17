@@ -283,6 +283,152 @@ describe('DraftEditor', () => {
     )
   })
 
+  it('moves a heading section with its nested content when reordering the outline', async () => {
+    vi.mocked(getDraft).mockResolvedValue({
+      version_id: 'version-1',
+      updated_at: '2026-01-01T00:00:00Z',
+      blocks: [
+        {
+          id: 'chapter',
+          position: 0,
+          block_type: 'heading',
+          content: {
+            type: 'heading',
+            attrs: { level: 1, blockId: 'chapter', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'Chapter' }],
+          },
+          origin: 'new',
+          sources: [],
+        },
+        {
+          id: 'chapter-body',
+          position: 1,
+          block_type: 'paragraph',
+          content: {
+            type: 'paragraph',
+            attrs: { blockId: 'chapter-body', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'Chapter text.' }],
+          },
+          origin: 'new',
+          sources: [],
+        },
+        {
+          id: 'section',
+          position: 2,
+          block_type: 'heading',
+          content: {
+            type: 'heading',
+            attrs: { level: 2, blockId: 'section', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'Section' }],
+          },
+          origin: 'new',
+          sources: [],
+        },
+        {
+          id: 'section-body',
+          position: 3,
+          block_type: 'paragraph',
+          content: {
+            type: 'paragraph',
+            attrs: { blockId: 'section-body', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'Section text.' }],
+          },
+          origin: 'new',
+          sources: [],
+        },
+        {
+          id: 'subsection',
+          position: 4,
+          block_type: 'heading',
+          content: {
+            type: 'heading',
+            attrs: { level: 3, blockId: 'subsection', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'Subsection' }],
+          },
+          origin: 'new',
+          sources: [],
+        },
+        {
+          id: 'subsection-body',
+          position: 5,
+          block_type: 'paragraph',
+          content: {
+            type: 'paragraph',
+            attrs: { blockId: 'subsection-body', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'Subsection text.' }],
+          },
+          origin: 'new',
+          sources: [],
+        },
+        {
+          id: 'next',
+          position: 6,
+          block_type: 'heading',
+          content: {
+            type: 'heading',
+            attrs: { level: 2, blockId: 'next', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'Next' }],
+          },
+          origin: 'new',
+          sources: [],
+        },
+        {
+          id: 'next-body',
+          position: 7,
+          block_type: 'paragraph',
+          content: {
+            type: 'paragraph',
+            attrs: { blockId: 'next-body', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'Next text.' }],
+          },
+          origin: 'new',
+          sources: [],
+        },
+      ],
+    })
+    const onOutlineChange = vi.fn()
+    const ref = createRef<DraftEditorHandle>()
+
+    render(
+      <DraftEditor
+        ref={ref}
+        documentId="doc-1"
+        title="Draft"
+        sources={[source]}
+        onRevealSource={vi.fn()}
+        onError={vi.fn()}
+        onOutlineChange={onOutlineChange}
+      />,
+    )
+
+    await waitFor(() =>
+      expect(onOutlineChange).toHaveBeenCalledWith([
+        { id: 'chapter', level: 1, text: 'Chapter' },
+        { id: 'section', level: 2, text: 'Section' },
+        { id: 'subsection', level: 3, text: 'Subsection' },
+        { id: 'next', level: 2, text: 'Next' },
+      ]),
+    )
+
+    act(() => {
+      ref.current?.moveSection('section', 'next', 'after')
+    })
+
+    await waitFor(() =>
+      expect(onOutlineChange).toHaveBeenLastCalledWith([
+        { id: 'chapter', level: 1, text: 'Chapter' },
+        { id: 'next', level: 2, text: 'Next' },
+        { id: 'section', level: 2, text: 'Section' },
+        { id: 'subsection', level: 3, text: 'Subsection' },
+      ]),
+    )
+
+    const text = document.querySelector('.ProseMirror')?.textContent ?? ''
+    expect(text.indexOf('Chapter text.')).toBeLessThan(text.indexOf('Next text.'))
+    expect(text.indexOf('Next text.')).toBeLessThan(text.indexOf('Section text.'))
+    expect(text.indexOf('Section text.')).toBeLessThan(text.indexOf('Subsection text.'))
+  })
+
   it('shows automatic source match percentages from the server', async () => {
     vi.mocked(getDraft).mockResolvedValue({
       version_id: 'version-1',

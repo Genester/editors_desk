@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 import {
   deleteSource,
   getExtraction,
@@ -41,6 +41,11 @@ export function DocumentView({
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [sidebarPane, setSidebarPane] = useState<'sources' | 'outline'>('sources')
   const [outline, setOutline] = useState<OutlineItem[]>([])
+  const [draggedOutlineId, setDraggedOutlineId] = useState<string | null>(null)
+  const [outlineDropTarget, setOutlineDropTarget] = useState<{
+    id: string
+    position: 'before' | 'after'
+  } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const editorRef = useRef<DraftEditorHandle>(null)
 
@@ -85,6 +90,34 @@ export function DocumentView({
 
   function handleOutlineClick(item: OutlineItem) {
     editorRef.current?.scrollToBlock(item.id)
+  }
+
+  function canDropOutlineItem(targetId: string): boolean {
+    if (!draggedOutlineId || draggedOutlineId === targetId) return false
+    const draggedIndex = outline.findIndex((item) => item.id === draggedOutlineId)
+    if (draggedIndex === -1) return false
+    const draggedLevel = outline[draggedIndex].level
+    for (let index = draggedIndex + 1; index < outline.length; index += 1) {
+      if (outline[index].level <= draggedLevel) break
+      if (outline[index].id === targetId) return false
+    }
+    return true
+  }
+
+  function outlineDropPosition(event: DragEvent<HTMLLIElement>): 'before' | 'after' {
+    const rect = event.currentTarget.getBoundingClientRect()
+    return event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+  }
+
+  function handleOutlineDrop(item: OutlineItem, event: DragEvent<HTMLLIElement>) {
+    event.preventDefault()
+    const sourceId = draggedOutlineId ?? event.dataTransfer.getData('text/plain')
+    const position = outlineDropPosition(event)
+    setDraggedOutlineId(null)
+    setOutlineDropTarget(null)
+    if (!sourceId || sourceId === item.id) return
+    if (!canDropOutlineItem(item.id)) return
+    editorRef.current?.moveSection(sourceId, item.id, position)
   }
 
   function handleInsertSource(source: Source, text: string) {
@@ -243,21 +276,71 @@ export function DocumentView({
             ) : (
               <nav aria-label="Document outline">
                 <ul className="document-outline">
-                  {outline.map((item) => (
-                    <li
-                      key={item.id}
-                      className={`outline-item outline-level-${item.level}`}
-                    >
-                      <button
-                        type="button"
-                        className="outline-link"
-                        onClick={() => handleOutlineClick(item)}
-                        title={`Go to ${item.text}`}
+                  {outline.map((item) => {
+                    const isDragging = draggedOutlineId === item.id
+                    const dropPosition =
+                      outlineDropTarget?.id === item.id
+                        ? outlineDropTarget.position
+                        : null
+                    return (
+                      <li
+                        key={item.id}
+                        className={`outline-item outline-level-${item.level} ${
+                          isDragging ? 'dragging' : ''
+                        } ${dropPosition ? `drop-${dropPosition}` : ''}`}
+                        draggable
+                        onDragStart={(event) => {
+                          setDraggedOutlineId(item.id)
+                          setOutlineDropTarget(null)
+                          event.dataTransfer.effectAllowed = 'move'
+                          event.dataTransfer.setData('text/plain', item.id)
+                        }}
+                        onDragEnd={() => {
+                          setDraggedOutlineId(null)
+                          setOutlineDropTarget(null)
+                        }}
+                        onDragOver={(event) => {
+                          if (!canDropOutlineItem(item.id)) return
+                          event.preventDefault()
+                          event.dataTransfer.dropEffect = 'move'
+                          const position = outlineDropPosition(event)
+                          setOutlineDropTarget((current) =>
+                            current?.id === item.id && current.position === position
+                              ? current
+                              : { id: item.id, position },
+                          )
+                        }}
+                        onDragLeave={(event) => {
+                          if (
+                            event.relatedTarget instanceof Node &&
+                            event.currentTarget.contains(event.relatedTarget)
+                          ) {
+                            return
+                          }
+                          setOutlineDropTarget((current) =>
+                            current?.id === item.id ? null : current,
+                          )
+                        }}
+                        onDrop={(event) => handleOutlineDrop(item, event)}
                       >
-                        {item.text}
-                      </button>
-                    </li>
-                  ))}
+                        <span
+                          className="outline-drag-handle"
+                          aria-hidden="true"
+                          title="Drag to reorder"
+                        >
+                          ⠿
+                        </span>
+                        <button
+                          type="button"
+                          className="outline-link"
+                          onClick={() => handleOutlineClick(item)}
+                          title={`Go to ${item.text}`}
+                        >
+                          {item.text}
+                        </button>
+                      </li>
+                    )
+                  })}
                 </ul>
               </nav>
             )}

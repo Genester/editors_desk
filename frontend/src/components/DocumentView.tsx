@@ -9,6 +9,7 @@ import {
   type Source,
 } from '../api'
 import { DraftEditor, type DraftEditorHandle } from './DraftEditor'
+import { SourceIcon } from './SourceIcon'
 
 type Props = {
   detail: DocumentDetail
@@ -284,6 +285,7 @@ function SourceItem({
       <div className="source-row">
         <button type="button" className="source-toggle" onClick={onToggle} aria-expanded={expanded}>
           <span className="source-number">[{source.seq_no}]</span>
+          <SourceIcon kind={source.kind} name={source.original_name} />
           <span className="source-name">{source.original_name}</span>
           <span className="muted small">
             {source.kind} · {formatBytes(source.size_bytes)}

@@ -115,11 +115,15 @@ test('left sidebar collapses and sources live in a right sidebar', async ({ page
 
   await createDocument(page, request, `E2E Layout ${Date.now()}`)
 
-  const sourcesSidebar = page.getByRole('complementary', { name: 'Sources and uploads' })
+  const sourcesSidebar = page.getByRole('complementary', { name: 'Sources and outline' })
   await expect(sourcesSidebar).toBeVisible()
   await expect(sourcesSidebar.getByRole('heading', { name: 'Upload files' })).toBeVisible()
   await expect(sourcesSidebar.getByRole('heading', { name: /Sources/ })).toBeVisible()
   await expect(sourcesSidebar.locator('input[type="file"]')).toBeAttached()
+
+  await sourcesSidebar.getByRole('tab', { name: /Outline/ }).click()
+  await expect(sourcesSidebar.getByRole('heading', { name: 'Outline' })).toBeVisible()
+  await expect(sourcesSidebar.getByText(/No headings yet/)).toBeVisible()
 
   const editorBox = await page.locator('.editor-shell').boundingBox()
   const sidebarBox = await sourcesSidebar.boundingBox()

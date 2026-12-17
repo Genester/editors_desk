@@ -8,7 +8,11 @@ import {
   type Extraction,
   type Source,
 } from '../api'
-import { DraftEditor, type DraftEditorHandle } from './DraftEditor'
+import {
+  DraftEditor,
+  type DraftEditorHandle,
+  type OutlineItem,
+} from './DraftEditor'
 import { SourceIcon } from './SourceIcon'
 
 type Props = {
@@ -35,6 +39,8 @@ export function DocumentView({
   const [uploading, setUploading] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [sidebarPane, setSidebarPane] = useState<'sources' | 'outline'>('sources')
+  const [outline, setOutline] = useState<OutlineItem[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
   const editorRef = useRef<DraftEditorHandle>(null)
 
@@ -68,12 +74,17 @@ export function DocumentView({
   function handleRevealSource(seqNo: number) {
     const source = detail.sources.find((item) => item.seq_no === seqNo)
     if (!source) return
+    setSidebarPane('sources')
     setExpandedId(source.id)
     window.setTimeout(() => {
       document
         .getElementById(`source-${source.id}`)
         ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }, 50)
+  }
+
+  function handleOutlineClick(item: OutlineItem) {
+    editorRef.current?.scrollToBlock(item.id)
   }
 
   function handleInsertSource(source: Source, text: string) {
@@ -119,80 +130,139 @@ export function DocumentView({
           sources={detail.sources}
           onRevealSource={handleRevealSource}
           onError={onError}
+          onOutlineChange={setOutline}
         />
       </article>
 
-      <aside className="source-sidebar" aria-label="Sources and uploads">
-        <section aria-label="Upload files">
-          <h2 className="section-heading">Upload files</h2>
-          <section
-            className={`dropzone ${dragging ? 'dragging' : ''} ${uploading ? 'busy' : ''}`}
-            onDragOver={(event) => {
-              event.preventDefault()
-              setDragging(true)
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(event) => {
-              event.preventDefault()
-              setDragging(false)
-              void handleFiles(event.dataTransfer.files)
-            }}
+      <aside className="source-sidebar" aria-label="Sources and outline">
+        <div className="sidebar-tabs" role="tablist" aria-label="Right sidebar">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sidebarPane === 'sources'}
+            className={`sidebar-tab ${sidebarPane === 'sources' ? 'active' : ''}`}
+            onClick={() => setSidebarPane('sources')}
           >
-            <input
-              ref={inputRef}
-              type="file"
-              accept={ACCEPTED}
-              multiple
-              className="visually-hidden"
-              onChange={(event) => {
-                if (event.target.files) void handleFiles(event.target.files)
-                event.target.value = ''
-              }}
-            />
-            <p>
-              <strong>{uploading ? 'Uploading…' : 'Drop notes here'}</strong> or{' '}
-              <button
-                type="button"
-                className="link"
-                onClick={() => inputRef.current?.click()}
-              >
-                choose files
-              </button>
-            </p>
-            <p className="muted small">
-              Text, Markdown, DOCX, PDF, images, and audio · up to 20 MB each.
-            </p>
-          </section>
-        </section>
-
-        <section aria-labelledby="sources-heading">
-          <h2 id="sources-heading" className="section-heading">
             Sources <span className="muted">({detail.sources.length})</span>
-          </h2>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sidebarPane === 'outline'}
+            className={`sidebar-tab ${sidebarPane === 'outline' ? 'active' : ''}`}
+            onClick={() => setSidebarPane('outline')}
+          >
+            Outline <span className="muted">({outline.length})</span>
+          </button>
+        </div>
 
-          {detail.sources.length === 0 ? (
-            <p className="muted small">
-              No sources yet. Each upload gets a number and stays linked to the draft.
-            </p>
-          ) : (
-            <ul className="source-list">
-              {detail.sources.map((source) => (
-                <SourceItem
-                  key={source.id}
-                  source={source}
-                  expanded={source.id === expandedId}
-                  onToggle={() =>
-                    setExpandedId((current) => (current === source.id ? null : source.id))
-                  }
-                  onRefresh={onRefresh}
-                  onError={onError}
-                  onOpenSettings={onOpenSettings}
-                  onInsert={handleInsertSource}
+        {sidebarPane === 'sources' ? (
+          <>
+            <section aria-label="Upload files">
+              <h2 className="section-heading">Upload files</h2>
+              <section
+                className={`dropzone ${dragging ? 'dragging' : ''} ${uploading ? 'busy' : ''}`}
+                onDragOver={(event) => {
+                  event.preventDefault()
+                  setDragging(true)
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(event) => {
+                  event.preventDefault()
+                  setDragging(false)
+                  void handleFiles(event.dataTransfer.files)
+                }}
+              >
+                <input
+                  ref={inputRef}
+                  type="file"
+                  accept={ACCEPTED}
+                  multiple
+                  className="visually-hidden"
+                  onChange={(event) => {
+                    if (event.target.files) void handleFiles(event.target.files)
+                    event.target.value = ''
+                  }}
                 />
-              ))}
-            </ul>
-          )}
-        </section>
+                <p>
+                  <strong>{uploading ? 'Uploading…' : 'Drop notes here'}</strong> or{' '}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => inputRef.current?.click()}
+                  >
+                    choose files
+                  </button>
+                </p>
+                <p className="muted small">
+                  Text, Markdown, DOCX, PDF, images, and audio · up to 20 MB each.
+                </p>
+              </section>
+            </section>
+
+            <section aria-labelledby="sources-heading">
+              <h2 id="sources-heading" className="section-heading">
+                Sources <span className="muted">({detail.sources.length})</span>
+              </h2>
+
+              {detail.sources.length === 0 ? (
+                <p className="muted small">
+                  No sources yet. Each upload gets a number and stays linked to the draft.
+                </p>
+              ) : (
+                <ul className="source-list">
+                  {detail.sources.map((source) => (
+                    <SourceItem
+                      key={source.id}
+                      source={source}
+                      expanded={source.id === expandedId}
+                      onToggle={() =>
+                        setExpandedId((current) =>
+                          current === source.id ? null : source.id,
+                        )
+                      }
+                      onRefresh={onRefresh}
+                      onError={onError}
+                      onOpenSettings={onOpenSettings}
+                      onInsert={handleInsertSource}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+          </>
+        ) : (
+          <section aria-labelledby="outline-heading">
+            <h2 id="outline-heading" className="section-heading">
+              Outline
+            </h2>
+            {outline.length === 0 ? (
+              <p className="muted small">
+                No headings yet. Add headings in the draft to see them here.
+              </p>
+            ) : (
+              <nav aria-label="Document outline">
+                <ul className="document-outline">
+                  {outline.map((item) => (
+                    <li
+                      key={item.id}
+                      className={`outline-item outline-level-${item.level}`}
+                    >
+                      <button
+                        type="button"
+                        className="outline-link"
+                        onClick={() => handleOutlineClick(item)}
+                        title={`Go to ${item.text}`}
+                      >
+                        {item.text}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            )}
+          </section>
+        )}
       </aside>
     </div>
   )

@@ -4,7 +4,7 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import Link from '@tiptap/extension-link'
 import Placeholder from '@tiptap/extension-placeholder'
 import StarterKit from '@tiptap/starter-kit'
-import { Plugin } from '@tiptap/pm/state'
+import { Plugin, TextSelection } from '@tiptap/pm/state'
 import {
   forwardRef,
   useCallback,
@@ -34,16 +34,24 @@ import {
 } from '../api'
 import { DiffDialog, HistoryDialog, OrganizeDialog } from './AIDialogs'
 
+export type OutlineItem = {
+  id: string
+  level: number
+  text: string
+}
+
 type Props = {
   documentId: string
   title: string
   sources: Source[]
   onRevealSource: (seqNo: number) => void
   onError: (message: string) => void
+  onOutlineChange?: (items: OutlineItem[]) => void
 }
 
 export type DraftEditorHandle = {
   insertSource: (seqNo: number, text: string) => void
+  scrollToBlock: (blockId: string) => void
 }
 
 type SourceMatch = {
@@ -187,7 +195,7 @@ const EnsureBlockIds = Extension.create({
 })
 
 export const DraftEditor = forwardRef(function DraftEditor(
-  { documentId, title, sources, onRevealSource, onError }: Props,
+  { documentId, title, sources, onRevealSource, onError, onOutlineChange }: Props,
   ref,
 ) {
   const [status, setStatus] = useState<SaveStatus>('idle')
@@ -210,6 +218,11 @@ export const DraftEditor = forwardRef(function DraftEditor(
   const pendingRef = useRef(false)
   const timerRef = useRef<number | null>(null)
   const saveRef = useRef<((editor: Editor) => Promise<void>) | null>(null)
+  const onOutlineChangeRef = useRef(onOutlineChange)
+
+  useEffect(() => {
+    onOutlineChangeRef.current = onOutlineChange
+  }, [onOutlineChange])
 
   const save = useCallback(
     async (editor: Editor) => {
@@ -273,6 +286,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
     onUpdate: ({ editor: current, transaction }) => {
       setWordCount(countWords(current.getText()))
       if (transaction.getMeta('provenanceSync')) return
+      onOutlineChangeRef.current?.(readOutline(current))
       scheduleSave(current)
     },
     onSelectionUpdate: ({ editor: current }) => {
@@ -294,6 +308,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
         loadedRef.current = true
         setWordCount(countWords(editor.getText()))
         setSelection(readSelection(editor))
+        onOutlineChangeRef.current?.(readOutline(editor))
         setStatus(draft.blocks.length > 0 ? 'saved' : 'idle')
       })
       .catch((error: unknown) => {
@@ -360,6 +375,22 @@ export const DraftEditor = forwardRef(function DraftEditor(
                 },
           )
           .run()
+      },
+      scrollToBlock(blockId: string) {
+        if (!editor) return
+        let targetPos: number | null = null
+        editor.state.doc.forEach((node, offset) => {
+          if (node.attrs.blockId === blockId) targetPos = offset
+        })
+        if (targetPos === null) return
+
+        const dom = editor.view.nodeDOM(targetPos)
+        if (dom instanceof HTMLElement) {
+          dom.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        }
+        const selection = TextSelection.near(editor.state.doc.resolve(targetPos + 1))
+        editor.view.dispatch(editor.state.tr.setSelection(selection))
+        editor.commands.focus()
       },
     }),
     [editor],
@@ -465,6 +496,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
     editor.commands.setContent(content, false)
     setWordCount(countWords(editor.getText()))
     setSelection(readSelection(editor))
+    onOutlineChangeRef.current?.(readOutline(editor))
     setStatus('saved')
   }
 
@@ -1009,6 +1041,23 @@ function ToolbarButton({
 function countWords(text: string): number {
   const trimmed = text.trim()
   return trimmed ? trimmed.split(/\s+/).length : 0
+}
+
+function readOutline(editor: Editor): OutlineItem[] {
+  const items: OutlineItem[] = []
+  editor.state.doc.forEach((node) => {
+    if (node.type.name !== 'heading') return
+    const id = node.attrs.blockId as string | null
+    const text = node.textContent.trim()
+    if (!id || !text) return
+    const level = Number(node.attrs.level)
+    items.push({
+      id,
+      level: Number.isFinite(level) ? Math.min(6, Math.max(1, level)) : 1,
+      text,
+    })
+  })
+  return items
 }
 
 function readSourceMatches(value: unknown): SourceMatch[] {

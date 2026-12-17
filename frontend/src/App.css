@@ -172,6 +172,86 @@
   background: var(--sidebar-bg);
 }
 
+.sidebar-tabs {
+  display: flex;
+  gap: 0.25rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.sidebar-tab {
+  flex: 1;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sidebar-tab:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.sidebar-tab.active {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.document-outline {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.outline-level-2 {
+  padding-left: 0.75rem;
+}
+
+.outline-level-3 {
+  padding-left: 1.5rem;
+}
+
+.outline-level-4 {
+  padding-left: 2.25rem;
+}
+
+.outline-level-5 {
+  padding-left: 3rem;
+}
+
+.outline-level-6 {
+  padding-left: 3.75rem;
+}
+
+.outline-link {
+  display: block;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.outline-link:hover {
+  background: var(--surface-hover);
+  color: var(--accent-text);
+}
+
 .source-sidebar .dropzone {
   padding: 1.25rem 1rem;
 }

@@ -219,6 +219,70 @@ describe('DraftEditor', () => {
     expect(createSnapshot).toHaveBeenCalledWith('doc-1', 'before AI rewrite')
   })
 
+  it('reports draft headings to the outline callback', async () => {
+    vi.mocked(getDraft).mockResolvedValue({
+      version_id: 'version-1',
+      updated_at: '2026-01-01T00:00:00Z',
+      blocks: [
+        {
+          id: 'heading-1',
+          position: 0,
+          block_type: 'heading',
+          content: {
+            type: 'heading',
+            attrs: { level: 2, blockId: 'heading-1', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'Introduction' }],
+          },
+          origin: 'new',
+          sources: [],
+        },
+        {
+          id: 'paragraph-1',
+          position: 1,
+          block_type: 'paragraph',
+          content: {
+            type: 'paragraph',
+            attrs: { blockId: 'paragraph-1', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'Body text.' }],
+          },
+          origin: 'new',
+          sources: [],
+        },
+        {
+          id: 'heading-2',
+          position: 2,
+          block_type: 'heading',
+          content: {
+            type: 'heading',
+            attrs: { level: 3, blockId: 'heading-2', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'Details' }],
+          },
+          origin: 'new',
+          sources: [],
+        },
+      ],
+    })
+    const onOutlineChange = vi.fn()
+
+    render(
+      <DraftEditor
+        documentId="doc-1"
+        title="Draft"
+        sources={[source]}
+        onRevealSource={vi.fn()}
+        onError={vi.fn()}
+        onOutlineChange={onOutlineChange}
+      />,
+    )
+
+    await waitFor(() =>
+      expect(onOutlineChange).toHaveBeenCalledWith([
+        { id: 'heading-1', level: 2, text: 'Introduction' },
+        { id: 'heading-2', level: 3, text: 'Details' },
+      ]),
+    )
+  })
+
   it('shows automatic source match percentages from the server', async () => {
     vi.mocked(getDraft).mockResolvedValue({
       version_id: 'version-1',

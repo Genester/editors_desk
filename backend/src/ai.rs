@@ -104,7 +104,7 @@ pub async fn generate(
     for seq_no in unknown {
         warnings.push(format!("Unknown citation [{seq_no}] was dropped."));
     }
-    if !blocks.iter().any(|block| !block.sources.is_empty()) {
+    if !draft.blocks.iter().any(|block| !block.sources.is_empty()) {
         warnings.push("The generated draft contains no source citations.".to_string());
     }
 
@@ -357,6 +357,7 @@ pub fn markdown_to_blocks(
                         "content": [ { "type": "text", "text": code.join("\n") } ]
                     }),
                     origin: "ai".to_string(),
+                    provenance_locked: false,
                     sources: Vec::new(),
                 });
             }
@@ -382,6 +383,7 @@ pub fn markdown_to_blocks(
                     "content": content
                 }),
                 origin: "ai".to_string(),
+                provenance_locked: false,
                 sources,
             });
             index += 1;
@@ -398,6 +400,7 @@ pub fn markdown_to_blocks(
                     "attrs": { "blockId": uuid::Uuid::new_v4().to_string(), "origin": "ai", "sources": [] }
                 }),
                 origin: "ai".to_string(),
+                provenance_locked: false,
                 sources: Vec::new(),
             });
             index += 1;
@@ -446,6 +449,7 @@ pub fn markdown_to_blocks(
                         "content": items
                     }),
                     origin: "ai".to_string(),
+                    provenance_locked: false,
                     sources: list_sources,
                 });
             }
@@ -477,6 +481,7 @@ pub fn markdown_to_blocks(
                     "content": [ { "type": "paragraph", "content": content } ]
                 }),
                 origin: "ai".to_string(),
+                provenance_locked: false,
                 sources,
             });
             continue;
@@ -517,6 +522,7 @@ fn flush_paragraph(
             "content": content
         }),
         origin: "ai".to_string(),
+        provenance_locked: false,
         sources,
     });
 }

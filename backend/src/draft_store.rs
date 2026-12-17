@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use serde_json::Value;
 use sqlx::FromRow;
@@ -6,6 +6,7 @@ use sqlx::FromRow;
 use crate::{
     draft_models::{BlockSourceRef, Draft, DraftBlock, DraftBlockInput, SnapshotSummary},
     error::AppError,
+    provenance::{self, SourceIndex},
     state::AppState,
 };
 
@@ -16,12 +17,20 @@ struct BlockRow {
     block_type: String,
     content: String,
     origin: String,
+    provenance_locked: i64,
 }
 
 #[derive(FromRow)]
 struct SourceRefRow {
     seq_no: i64,
     source_id: Option<String>,
+    confidence: Option<f64>,
+}
+
+#[derive(FromRow)]
+struct SourceExtractionRow {
+    seq_no: i64,
+    text: String,
 }
 
 #[derive(FromRow)]
@@ -80,6 +89,27 @@ pub fn validate_blocks(blocks: &[DraftBlockInput]) -> Result<(), AppError> {
     Ok(())
 }
 
+async fn load_source_indexes(
+    state: &AppState,
+    document_id: &str,
+) -> Result<Vec<SourceIndex>, AppError> {
+    let rows = sqlx::query_as::<_, SourceExtractionRow>(
+        "SELECT s.seq_no, e.text
+         FROM sources s
+         JOIN extractions e ON e.source_id = s.id
+         WHERE s.document_id = ?1 AND s.status = 'ready'
+         ORDER BY s.seq_no",
+    )
+    .bind(document_id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| provenance::index_source(row.seq_no, &row.text))
+        .collect())
+}
+
 pub async fn replace_draft(
     state: &AppState,
     document_id: &str,
@@ -87,6 +117,7 @@ pub async fn replace_draft(
 ) -> Result<Draft, AppError> {
     validate_blocks(blocks)?;
 
+    let source_indexes = load_source_indexes(state, document_id).await?;
     let now = chrono::Utc::now().to_rfc3339();
     let mut tx = state.pool.begin().await?;
 
@@ -139,8 +170,8 @@ pub async fn replace_draft(
 
         sqlx::query(
             "INSERT INTO blocks
-                (id, version_id, position, block_type, content, origin, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+                (id, version_id, position, block_type, content, origin, provenance_locked, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
         )
         .bind(&block.id)
         .bind(&version_id)
@@ -148,21 +179,39 @@ pub async fn replace_draft(
         .bind(&block.block_type)
         .bind(content)
         .bind(&block.origin)
+        .bind(if block.provenance_locked { 1_i64 } else { 0_i64 })
         .bind(&now)
         .execute(&mut *tx)
         .await?;
 
-        let mut seen = HashSet::new();
+        let block_text = provenance::block_text(&block.content);
+        let scores = provenance::score_block(&block_text, &source_indexes);
+        let confidence_by_seq: BTreeMap<i64, f64> = scores
+            .iter()
+            .map(|source| (source.seq_no, source.confidence))
+            .collect();
+
+        let mut final_refs: BTreeMap<i64, Option<f64>> = BTreeMap::new();
         for seq_no in &block.sources {
-            if !seen.insert(*seq_no) {
-                continue;
-            }
             if *seq_no < 1 {
                 return Err(AppError::BadRequest(
                     "source numbers must be positive".to_string(),
                 ));
             }
+            final_refs
+                .entry(*seq_no)
+                .or_insert_with(|| confidence_by_seq.get(seq_no).copied());
+        }
 
+        if !block.provenance_locked {
+            for source in provenance::auto_matches(&block_text, &source_indexes) {
+                final_refs
+                    .entry(source.seq_no)
+                    .or_insert(Some(source.confidence));
+            }
+        }
+
+        for (seq_no, confidence) in final_refs {
             let source_id: Option<String> =
                 sqlx::query_scalar("SELECT id FROM sources WHERE document_id = ?1 AND seq_no = ?2")
                     .bind(document_id)
@@ -171,13 +220,14 @@ pub async fn replace_draft(
                     .await?;
 
             sqlx::query(
-                "INSERT INTO block_sources (id, block_id, source_id, seq_no)
-                 VALUES (?1, ?2, ?3, ?4)",
+                "INSERT INTO block_sources (id, block_id, source_id, seq_no, confidence)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
             )
             .bind(uuid::Uuid::new_v4().to_string())
             .bind(&block.id)
             .bind(source_id)
             .bind(seq_no)
+            .bind(confidence)
             .execute(&mut *tx)
             .await?;
         }
@@ -210,7 +260,7 @@ pub async fn fetch_draft(state: &AppState, document_id: &str) -> Result<Draft, A
     };
 
     let rows = sqlx::query_as::<_, BlockRow>(
-        "SELECT id, position, block_type, content, origin
+        "SELECT id, position, block_type, content, origin, provenance_locked
          FROM blocks WHERE version_id = ?1 ORDER BY position",
     )
     .bind(&version_id)
@@ -223,7 +273,8 @@ pub async fn fetch_draft(state: &AppState, document_id: &str) -> Result<Draft, A
             .map_err(|error| AppError::Internal(format!("corrupt block content: {error}")))?;
 
         let refs = sqlx::query_as::<_, SourceRefRow>(
-            "SELECT seq_no, source_id FROM block_sources WHERE block_id = ?1 ORDER BY seq_no",
+            "SELECT seq_no, source_id, confidence
+             FROM block_sources WHERE block_id = ?1 ORDER BY seq_no",
         )
         .bind(&row.id)
         .fetch_all(&state.pool)
@@ -235,11 +286,14 @@ pub async fn fetch_draft(state: &AppState, document_id: &str) -> Result<Draft, A
             block_type: row.block_type,
             content,
             origin: row.origin,
+            provenance_locked: row.provenance_locked != 0,
             sources: refs
                 .into_iter()
                 .map(|source| BlockSourceRef {
                     seq_no: source.seq_no,
                     resolved: source.source_id.is_some(),
+                    confidence: source.confidence,
+                    source_id: source.source_id,
                 })
                 .collect(),
         });
@@ -270,6 +324,7 @@ pub async fn create_snapshot(
             block_type: block.block_type,
             content: block.content,
             origin: block.origin,
+            provenance_locked: block.provenance_locked,
             sources: block
                 .sources
                 .into_iter()

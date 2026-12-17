@@ -11,6 +11,7 @@ pub mod jobs;
 pub mod markdown;
 pub mod models;
 pub mod pdf_export;
+pub mod provenance;
 pub mod providers;
 pub mod routes;
 pub mod secrets;

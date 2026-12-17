@@ -66,6 +66,7 @@ test('upload, insert source, autosave, reload, and export', async ({ page, reque
   await expect(editor).toContainText(secondParagraph)
   await expect(editor.locator('[data-sources="1"]')).toHaveCount(2)
   await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 15_000 })
+  await expect(editor.locator('[data-sources="1"][data-source-label*="%"]')).toHaveCount(2)
 
   // Reload proves the draft was persisted and provenance survived the round trip.
   await page.reload()

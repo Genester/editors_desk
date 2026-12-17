@@ -179,6 +179,8 @@ export function getMediaStatus(): Promise<MediaStatus> {
 export type BlockSourceRef = {
   seq_no: number
   resolved: boolean
+  confidence?: number | null
+  source_id?: string | null
 }
 
 export type DraftBlock = {
@@ -187,6 +189,7 @@ export type DraftBlock = {
   block_type: string
   content: Record<string, unknown>
   origin: 'new' | 'source' | 'ai'
+  provenance_locked?: boolean
   sources: BlockSourceRef[]
 }
 
@@ -202,6 +205,7 @@ export type DraftBlockInput = {
   content: Record<string, unknown>
   origin: string
   sources: number[]
+  provenance_locked?: boolean
 }
 
 export function getDraft(documentId: string): Promise<Draft> {

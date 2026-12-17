@@ -46,10 +46,16 @@ export type DraftEditorHandle = {
   insertSource: (seqNo: number, text: string) => void
 }
 
+type SourceMatch = {
+  seq_no: number
+  confidence: number | null
+}
+
 type SelectionInfo = {
   pos: number
   origin: 'new' | 'source' | 'ai'
   sources: number[]
+  sourceMatches: SourceMatch[]
 }
 
 type SaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error'
@@ -105,11 +111,47 @@ const Provenance = Extension.create({
                 ? (attributes.sources as number[])
                 : []
               if (list.length === 0) return {}
+              const matches = readSourceMatches(attributes.sourceMatches)
+              const confidenceBySeq = new Map(
+                matches.map((match) => [match.seq_no, match.confidence]),
+              )
+              const label = list
+                .map((seq) => {
+                  const confidence = confidenceBySeq.get(seq)
+                  return confidence != null
+                    ? `[${seq}] ${Math.round(confidence)}%`
+                    : `[${seq}]`
+                })
+                .join(' ')
               return {
                 'data-sources': list.join(','),
-                'data-source-label': list.map((seq) => `[${seq}]`).join(''),
+                'data-source-label': label,
               }
             },
+          },
+          sourceMatches: {
+            default: [],
+            parseHTML: (element) => {
+              const raw = element.getAttribute('data-source-matches')
+              if (!raw) return []
+              try {
+                return readSourceMatches(JSON.parse(raw))
+              } catch {
+                return []
+              }
+            },
+            renderHTML: (attributes) => {
+              const matches = readSourceMatches(attributes.sourceMatches)
+              if (matches.length === 0) return {}
+              return { 'data-source-matches': JSON.stringify(matches) }
+            },
+          },
+          provenanceLocked: {
+            default: false,
+            parseHTML: (element) =>
+              element.getAttribute('data-provenance-locked') === 'true',
+            renderHTML: (attributes) =>
+              attributes.provenanceLocked ? { 'data-provenance-locked': 'true' } : {},
           },
         },
       },
@@ -179,7 +221,9 @@ export const DraftEditor = forwardRef(function DraftEditor(
       savingRef.current = true
       setStatus('saving')
       try {
-        await saveDraft(documentId, serialize(editor))
+        const saved = await saveDraft(documentId, serialize(editor))
+        applyServerProvenance(editor, saved)
+        setSelection(readSelection(editor))
         setStatus('saved')
       } catch (error) {
         setStatus('error')
@@ -226,8 +270,9 @@ export const DraftEditor = forwardRef(function DraftEditor(
     editorProps: {
       attributes: { class: 'prose-editor', 'aria-label': 'Draft editor' },
     },
-    onUpdate: ({ editor: current }) => {
+    onUpdate: ({ editor: current, transaction }) => {
       setWordCount(countWords(current.getText()))
+      if (transaction.getMeta('provenanceSync')) return
       scheduleSave(current)
     },
     onSelectionUpdate: ({ editor: current }) => {
@@ -243,15 +288,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
     getDraft(documentId)
       .then((draft) => {
         if (cancelled) return
-        const content: JSONContent =
-          draft.blocks.length > 0
-            ? {
-                type: 'doc',
-                content: draft.blocks.map(
-                  (block) => block.content as JSONContent,
-                ),
-              }
-            : { type: 'doc', content: [{ type: 'paragraph' }] }
+        const content = draftToContent(draft)
 
         editor.commands.setContent(content, false)
         loadedRef.current = true
@@ -295,7 +332,12 @@ export const DraftEditor = forwardRef(function DraftEditor(
 
         const nodes = paragraphs.map((part) => ({
           type: 'paragraph',
-          attrs: { origin: 'source', sources: [seqNo] },
+          attrs: {
+            origin: 'source',
+            sources: [seqNo],
+            sourceMatches: [],
+            provenanceLocked: true,
+          },
           content: part
             ? [{ type: 'text', text: part.replace(/\s*\n\s*/g, ' ') }]
             : [],
@@ -309,7 +351,12 @@ export const DraftEditor = forwardRef(function DraftEditor(
               ? nodes
               : {
                   type: 'paragraph',
-                  attrs: { origin: 'source', sources: [seqNo] },
+                  attrs: {
+                    origin: 'source',
+                    sources: [seqNo],
+                    sourceMatches: [],
+                    provenanceLocked: true,
+                  },
                 },
           )
           .run()
@@ -323,13 +370,22 @@ export const DraftEditor = forwardRef(function DraftEditor(
     const node = editor.state.doc.nodeAt(selection.pos)
     if (!node) return
 
+    const sourceMatches = selection.sourceMatches.filter((match) =>
+      linked.includes(match.seq_no),
+    )
     const transaction = editor.state.tr.setNodeMarkup(
       selection.pos,
       undefined,
-      { ...node.attrs, origin, sources: linked },
+      {
+        ...node.attrs,
+        origin,
+        sources: linked,
+        sourceMatches,
+        provenanceLocked: true,
+      },
     )
     editor.view.dispatch(transaction)
-    setSelection({ ...selection, origin, sources: linked })
+    setSelection({ ...selection, origin, sources: linked, sourceMatches })
   }
 
   function toggleSource(seqNo: number) {
@@ -404,13 +460,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
 
   function applyDraft(draft: Draft) {
     if (!editor) return
-    const content: JSONContent =
-      draft.blocks.length > 0
-        ? {
-            type: 'doc',
-            content: draft.blocks.map((block) => block.content as JSONContent),
-          }
-        : { type: 'doc', content: [{ type: 'paragraph' }] }
+    const content = draftToContent(draft)
 
     editor.commands.setContent(content, false)
     setWordCount(countWords(editor.getText()))
@@ -838,15 +888,27 @@ export const DraftEditor = forwardRef(function DraftEditor(
             <div className="chips">
               {sources.map((source) => {
                 const linked = selection.sources.includes(source.seq_no)
+                const confidence = linked
+                  ? selection.sourceMatches.find((match) => match.seq_no === source.seq_no)
+                      ?.confidence
+                  : null
                 return (
                   <button
                     type="button"
                     key={source.id}
                     className={`chip ${linked ? 'active' : ''}`}
                     onClick={() => toggleSource(source.seq_no)}
-                    title={`Toggle source ${source.seq_no}: ${source.original_name}`}
+                    title={`Toggle source ${source.seq_no}: ${source.original_name}${
+                      confidence != null ? ` (${Math.round(confidence)}% word match)` : ''
+                    }`}
                   >
                     {source.seq_no}
+                    {confidence != null ? (
+                      <>
+                        {' '}
+                        <span className="chip-confidence">{Math.round(confidence)}%</span>
+                      </>
+                    ) : null}
                   </button>
                 )
               })}
@@ -949,6 +1011,96 @@ function countWords(text: string): number {
   return trimmed ? trimmed.split(/\s+/).length : 0
 }
 
+function readSourceMatches(value: unknown): SourceMatch[] {
+  if (!Array.isArray(value)) return []
+  const matches: SourceMatch[] = []
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') continue
+    const record = entry as Record<string, unknown>
+    const seqNo = Number(record.seq_no)
+    if (!Number.isFinite(seqNo)) continue
+    const rawConfidence = record.confidence
+    const confidence =
+      typeof rawConfidence === 'number' && Number.isFinite(rawConfidence)
+        ? rawConfidence
+        : null
+    matches.push({ seq_no: seqNo, confidence })
+  }
+  return matches
+}
+
+function sourceMatchesFromBlock(block: Draft['blocks'][number]): SourceMatch[] {
+  return block.sources.map((source) => ({
+    seq_no: source.seq_no,
+    confidence: source.confidence ?? null,
+  }))
+}
+
+function draftToContent(draft: Draft): JSONContent {
+  if (draft.blocks.length === 0) {
+    return { type: 'doc', content: [{ type: 'paragraph' }] }
+  }
+
+  return {
+    type: 'doc',
+    content: draft.blocks.map((block) => {
+      const content = block.content as JSONContent
+      return {
+        ...content,
+        attrs: {
+          ...(content.attrs ?? {}),
+          blockId: block.id,
+          origin: block.origin,
+          sources: block.sources.map((source) => source.seq_no),
+          sourceMatches: sourceMatchesFromBlock(block),
+          provenanceLocked: Boolean(block.provenance_locked),
+        },
+      }
+    }),
+  }
+}
+
+function applyServerProvenance(editor: Editor, draft: Draft) {
+  const byId = new Map(draft.blocks.map((block) => [block.id, block]))
+  const transaction = editor.state.tr
+  let changed = false
+
+  editor.state.doc.forEach((node, offset) => {
+    const block = byId.get(node.attrs.blockId as string)
+    if (!block) return
+
+    const sources = block.sources.map((source) => source.seq_no)
+    const sourceMatches = sourceMatchesFromBlock(block)
+    const provenanceLocked = Boolean(block.provenance_locked)
+    const currentSources = Array.isArray(node.attrs.sources)
+      ? (node.attrs.sources as number[])
+      : []
+    const currentMatches = readSourceMatches(node.attrs.sourceMatches)
+
+    if (
+      node.attrs.origin === block.origin &&
+      JSON.stringify(currentSources) === JSON.stringify(sources) &&
+      JSON.stringify(currentMatches) === JSON.stringify(sourceMatches) &&
+      Boolean(node.attrs.provenanceLocked) === provenanceLocked
+    ) {
+      return
+    }
+
+    transaction.setNodeMarkup(offset, undefined, {
+      ...node.attrs,
+      origin: block.origin,
+      sources,
+      sourceMatches,
+      provenanceLocked,
+    })
+    changed = true
+  })
+
+  if (!changed) return
+  transaction.setMeta('provenanceSync', true)
+  editor.view.dispatch(transaction)
+}
+
 function readSelection(editor: Editor): SelectionInfo | null {
   const { from } = editor.state.selection
   const resolved = editor.state.doc.resolve(from)
@@ -969,6 +1121,7 @@ function readSelection(editor: Editor): SelectionInfo | null {
     sources: Array.isArray(node.attrs.sources)
       ? (node.attrs.sources as number[])
       : [],
+    sourceMatches: readSourceMatches(node.attrs.sourceMatches),
   }
 }
 
@@ -992,6 +1145,7 @@ function serialize(editor: Editor): DraftBlockInput[] {
       content: { ...node, attrs } as Record<string, unknown>,
       origin,
       sources,
+      provenance_locked: Boolean(attrs.provenanceLocked),
     }
   })
 }

@@ -9,6 +9,8 @@ pub struct DraftBlockInput {
     pub origin: String,
     #[serde(default)]
     pub sources: Vec<i64>,
+    #[serde(default)]
+    pub provenance_locked: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -21,6 +23,8 @@ pub struct SaveDraft {
 pub struct BlockSourceRef {
     pub seq_no: i64,
     pub resolved: bool,
+    pub confidence: Option<f64>,
+    pub source_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -30,6 +34,7 @@ pub struct DraftBlock {
     pub block_type: String,
     pub content: Value,
     pub origin: String,
+    pub provenance_locked: bool,
     pub sources: Vec<BlockSourceRef>,
 }
 

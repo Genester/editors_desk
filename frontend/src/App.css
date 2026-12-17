@@ -731,7 +731,7 @@ input[type='checkbox'] {
 
 .ProseMirror {
   min-height: 240px;
-  padding-left: 3rem;
+  padding-left: 5.5rem;
   outline: none;
   line-height: 1.65;
 }
@@ -789,19 +789,21 @@ input[type='checkbox'] {
   color: var(--accent);
 }
 
-.ProseMirror > [data-origin='source'] {
+.ProseMirror > [data-sources] {
   position: relative;
 }
 
-.ProseMirror > [data-origin='source']::before {
+.ProseMirror > [data-sources]::before {
   content: attr(data-source-label);
   position: absolute;
-  left: -2.9rem;
+  left: -5.4rem;
   top: 0.1rem;
+  width: 5rem;
   color: var(--accent);
   font-family: ui-monospace, monospace;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 600;
+  line-height: 1.3;
 }
 
 .ProseMirror p.is-editor-empty:first-child::before {
@@ -874,6 +876,12 @@ input[type='checkbox'] {
   color: var(--accent-contrast);
 }
 
+.chip-confidence {
+  margin-left: 0.2rem;
+  font-size: 0.65rem;
+  opacity: 0.85;
+}
+
 .chip.unresolved {
   border-color: var(--danger-border);
   background: var(--danger-soft);
@@ -898,11 +906,12 @@ input[type='checkbox'] {
 
 @media (max-width: 760px) {
   .ProseMirror {
-    padding-left: 2rem;
+    padding-left: 4.25rem;
   }
 
-  .ProseMirror > [data-origin='source']::before {
-    left: -2rem;
+  .ProseMirror > [data-sources]::before {
+    left: -4.2rem;
+    width: 3.9rem;
   }
 }
 

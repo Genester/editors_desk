@@ -219,6 +219,50 @@ describe('DraftEditor', () => {
     expect(createSnapshot).toHaveBeenCalledWith('doc-1', 'before AI rewrite')
   })
 
+  it('shows automatic source match percentages from the server', async () => {
+    vi.mocked(getDraft).mockResolvedValue({
+      version_id: 'version-1',
+      updated_at: '2026-01-01T00:00:00Z',
+      blocks: [
+        {
+          id: 'block-1',
+          position: 0,
+          block_type: 'paragraph',
+          content: {
+            type: 'paragraph',
+            attrs: { blockId: 'block-1', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'Auto tagged text.' }],
+          },
+          origin: 'new',
+          provenance_locked: false,
+          sources: [{ seq_no: 1, resolved: true, confidence: 84 }],
+        },
+      ],
+    })
+
+    render(
+      <DraftEditor
+        documentId="doc-1"
+        title="Draft"
+        sources={[source]}
+        onRevealSource={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    await waitFor(() =>
+      expect(document.querySelector('.ProseMirror')).toHaveTextContent(
+        'Auto tagged text.',
+      ),
+    )
+
+    const block = document.querySelector('.ProseMirror [data-sources="1"]')
+    expect(block).toHaveAttribute('data-source-label', '[1] 84%')
+    expect(
+      await screen.findByRole('button', { name: /1\s*84%/ }),
+    ).toBeInTheDocument()
+  })
+
   it('loads an existing draft with citation attributes', async () => {
     vi.mocked(getDraft).mockResolvedValue({
       version_id: 'version-1',

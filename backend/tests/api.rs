@@ -432,6 +432,95 @@ async fn draft_autosave_and_markdown_export() {
 }
 
 #[tokio::test]
+async fn draft_auto_tags_blocks_with_source_confidence() {
+    let (state, _dir) = setup().await;
+    let id = create_document(&state, "Auto tags").await;
+
+    for (name, text) in [
+        ("one.txt", "alpha beta gamma delta epsilon"),
+        ("two.txt", "red green blue yellow purple"),
+    ] {
+        let response = upload(&state, &id, name, "text/plain", text.as_bytes()).await;
+        assert_eq!(response.status(), StatusCode::ACCEPTED);
+        let source_id = json(response).await[0]["id"].as_str().unwrap().to_string();
+        assert_eq!(wait_for_source(&state, &source_id).await["status"], "ready");
+    }
+
+    let payload = json!({
+        "blocks": [
+            {
+                "id": "auto-exact",
+                "block_type": "paragraph",
+                "content": {
+                    "type": "paragraph",
+                    "content": [{ "type": "text", "text": "alpha beta gamma" }]
+                },
+                "origin": "new",
+                "sources": []
+            },
+            {
+                "id": "auto-partial",
+                "block_type": "paragraph",
+                "content": {
+                    "type": "paragraph",
+                    "content": [{ "type": "text", "text": "alpha beta delta zeta" }]
+                },
+                "origin": "ai",
+                "sources": []
+            },
+            {
+                "id": "manual-new",
+                "block_type": "paragraph",
+                "content": {
+                    "type": "paragraph",
+                    "content": [{ "type": "text", "text": "alpha beta gamma" }]
+                },
+                "origin": "new",
+                "sources": [],
+                "provenance_locked": true
+            }
+        ]
+    });
+
+    let response = router(state.clone())
+        .oneshot(json_request(
+            "PUT",
+            &format!("/api/documents/{id}/draft"),
+            payload,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let saved = json(response).await;
+    let blocks = saved["blocks"].as_array().unwrap();
+
+    assert_eq!(blocks[0]["sources"].as_array().unwrap().len(), 1);
+    assert_eq!(blocks[0]["sources"][0]["seq_no"], 1);
+    assert_eq!(blocks[0]["sources"][0]["confidence"], 100.0);
+    assert_eq_string(&blocks[0]["sources"][0]["source_id"]);
+    assert_eq!(blocks[0]["provenance_locked"], false);
+
+    assert_eq!(blocks[1]["sources"].as_array().unwrap().len(), 1);
+    assert_eq!(blocks[1]["sources"][0]["seq_no"], 1);
+    assert_eq!(blocks[1]["sources"][0]["confidence"], 75.0);
+
+    assert!(blocks[2]["sources"].as_array().unwrap().is_empty());
+    assert_eq!(blocks[2]["provenance_locked"], true);
+
+    let response = router(state.clone())
+        .oneshot(get(&format!("/api/documents/{id}/draft")))
+        .await
+        .unwrap();
+    let fetched = json(response).await;
+    assert_eq!(fetched["blocks"][0]["sources"][0]["confidence"], 100.0);
+    assert_eq!(fetched["blocks"][2]["sources"].as_array().unwrap().len(), 0);
+}
+
+fn assert_eq_string(value: &Value) {
+    assert!(value.as_str().is_some(), "expected string, got {value}");
+}
+
+#[tokio::test]
 async fn draft_rejects_duplicate_block_ids() {
     let (state, _dir) = setup().await;
     let id = create_document(&state, "Article").await;

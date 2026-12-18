@@ -696,6 +696,112 @@ async fn ai_organize_generate_rewrite_and_snapshot_restore() {
 }
 
 #[tokio::test]
+async fn ai_questions_suggests_follow_up_questions_from_article_text() {
+    let (state, _dir) = setup().await;
+    let id = create_document(&state, "Questions article").await;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let mock = Router::new().route(
+        "/v1/chat/completions",
+        post(|Json(body): Json<Value>| async move {
+            let system = body["messages"][0]["content"].as_str().unwrap_or("");
+            let user = body["messages"][1]["content"].as_str().unwrap_or("");
+            assert!(system.contains("follow-up questions"));
+            assert!(user.contains("The article argues for local-first tools."));
+            let content = r#"{"questions":["What evidence supports the main claim?","2. Which examples would make the workflow clearer?",""]}"#;
+            Json(json!({ "choices": [ { "message": { "content": content } } ] }))
+        }),
+    );
+    tokio::spawn(async move {
+        axum::serve(listener, mock).await.unwrap();
+    });
+
+    let response = router(state.clone())
+        .oneshot(json_request(
+            "PUT",
+            "/api/settings/providers/chat",
+            json!({
+                "base_url": format!("http://{address}/v1"),
+                "model": "mock-chat",
+                "consent": true
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let response = router(state.clone())
+        .oneshot(json_request(
+            "POST",
+            &format!("/api/documents/{id}/ai/questions"),
+            json!({ "text": "The article argues for local-first tools." }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        json(response).await["questions"],
+        json!([
+            "What evidence supports the main claim?",
+            "Which examples would make the workflow clearer?"
+        ])
+    );
+
+    let response = router(state.clone())
+        .oneshot(json_request(
+            "PUT",
+            &format!("/api/documents/{id}/draft"),
+            json!({
+                "blocks": [
+                    {
+                        "id": "article-block",
+                        "block_type": "paragraph",
+                        "content": {
+                            "type": "paragraph",
+                            "content": [
+                                { "type": "text", "text": "The article argues for local-first tools." }
+                            ]
+                        },
+                        "origin": "new",
+                        "sources": []
+                    }
+                ]
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let response = router(state.clone())
+        .oneshot(json_request(
+            "POST",
+            &format!("/api/documents/{id}/ai/questions"),
+            json!({}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        json(response).await["questions"],
+        json!([
+            "What evidence supports the main claim?",
+            "Which examples would make the workflow clearer?"
+        ])
+    );
+
+    let response = router(state.clone())
+        .oneshot(json_request(
+            "POST",
+            &format!("/api/documents/{id}/ai/questions"),
+            json!({ "text": "   " }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn cloud_provider_requires_consent() {
     let (state, _dir) = setup().await;
     let id = create_document(&state, "Scan").await;

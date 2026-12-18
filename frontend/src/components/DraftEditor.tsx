@@ -58,6 +58,7 @@ export type DraftEditorHandle = {
     targetBlockId: string,
     position: 'before' | 'after',
   ) => void
+  getArticleText: () => string
 }
 
 type SourceMatch = {
@@ -419,6 +420,9 @@ export const DraftEditor = forwardRef(function DraftEditor(
       ) {
         if (!editor) return
         moveSection(editor, draggedBlockId, targetBlockId, position)
+      },
+      getArticleText() {
+        return editor?.getText() ?? ''
       },
     }),
     [editor],

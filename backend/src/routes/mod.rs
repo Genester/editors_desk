@@ -80,6 +80,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/documents/{id}/ai/organize", post(ai::organize))
         .route("/api/documents/{id}/ai/draft", post(ai::generate))
+        .route("/api/documents/{id}/ai/questions", post(ai::questions))
         .route("/api/documents/{id}/ai/rewrite", post(ai::rewrite))
         .route("/api/settings/providers", get(settings::list_providers))
         .route(

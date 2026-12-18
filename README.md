@@ -112,7 +112,9 @@ stopped.
 
 The editor exposes **Organize notes**, **Generate draft**, **Fix grammar**
 (applies across the whole document), **Style…** (applies to the selected
-block), and **History**. Text actions use the `chat` provider profile when
+block), and **History**. The right sidebar also has a **Questions** tab that
+suggests up to 10 follow-up questions from the combined article text, to guide
+notes the author may want to upload next. Text actions use the `chat` provider profile when
 configured, otherwise the configured vision provider, otherwise `CHAT_*` /
 `OPENAI_*` environment variables. Every generation snapshots the current draft
 first; accepted rewrites also snapshot before applying. Unknown `[n]` citations
@@ -134,6 +136,7 @@ returned by the model are dropped and reported.
 | `GET` | `/api/documents/{id}/export/{markdown\|docx\|pdf}?append_sources=` | Export the draft |
 | `POST` | `/api/documents/{id}/ai/organize` | Proposed outline and duplicates |
 | `POST` | `/api/documents/{id}/ai/draft` | Generate a cited draft (snapshots first) |
+| `POST` | `/api/documents/{id}/ai/questions` | Up to 10 follow-up questions (draft text, or `text` in the body) |
 | `POST` | `/api/documents/{id}/ai/rewrite` | Grammar/style suggestion for a block |
 | `GET/POST` | `/api/documents/{id}/snapshots` | List / create snapshots |
 | `POST` | `/api/documents/{id}/snapshots/{sid}/restore` | Restore a snapshot |

@@ -118,6 +118,7 @@ GET    /api/documents/{id}/versions   POST /api/documents/{id}/versions/{vid}/re
 
 POST   /api/documents/{id}/ai/organize
 POST   /api/documents/{id}/ai/draft
+POST   /api/documents/{id}/ai/questions (draft text or body text → up to 10 questions)
 POST   /api/documents/{id}/ai/rewrite   (block/selection, mode: grammar|style)
 GET    /api/jobs/{jid}                 POST /api/jobs/{jid}/cancel
 GET    /api/jobs/{jid}/events          (SSE progress/streaming)

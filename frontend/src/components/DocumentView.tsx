@@ -13,6 +13,7 @@ import {
   type DraftEditorHandle,
   type OutlineItem,
 } from './DraftEditor'
+import { QuestionsPane } from './QuestionsPane'
 import { SourceIcon } from './SourceIcon'
 
 type Props = {
@@ -39,7 +40,9 @@ export function DocumentView({
   const [uploading, setUploading] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
-  const [sidebarPane, setSidebarPane] = useState<'sources' | 'outline'>('sources')
+  const [sidebarPane, setSidebarPane] = useState<'sources' | 'outline' | 'questions'>(
+    'sources',
+  )
   const [outline, setOutline] = useState<OutlineItem[]>([])
   const [draggedOutlineId, setDraggedOutlineId] = useState<string | null>(null)
   const [outlineDropTarget, setOutlineDropTarget] = useState<{
@@ -167,7 +170,7 @@ export function DocumentView({
         />
       </article>
 
-      <aside className="source-sidebar" aria-label="Sources and outline">
+      <aside className="source-sidebar" aria-label="Sources, outline, and questions">
         <div className="sidebar-tabs" role="tablist" aria-label="Right sidebar">
           <button
             type="button"
@@ -186,6 +189,15 @@ export function DocumentView({
             onClick={() => setSidebarPane('outline')}
           >
             Outline <span className="muted">({outline.length})</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sidebarPane === 'questions'}
+            className={`sidebar-tab ${sidebarPane === 'questions' ? 'active' : ''}`}
+            onClick={() => setSidebarPane('questions')}
+          >
+            Questions
           </button>
         </div>
 
@@ -264,7 +276,7 @@ export function DocumentView({
               )}
             </section>
           </>
-        ) : (
+        ) : sidebarPane === 'outline' ? (
           <section aria-labelledby="outline-heading">
             <h2 id="outline-heading" className="section-heading">
               Outline
@@ -345,6 +357,13 @@ export function DocumentView({
               </nav>
             )}
           </section>
+        ) : (
+          <QuestionsPane
+            key={detail.document.id}
+            documentId={detail.document.id}
+            getArticleText={() => editorRef.current?.getArticleText() ?? ''}
+            onError={onError}
+          />
         )}
       </aside>
     </div>

@@ -61,6 +61,8 @@ provider-agnostic (BYO key), and every destructive AI action is snapshotted.
   snapshot before replacement, warnings for dropped citations.
 - **Fix grammar / Style…** → block rewrite with word-level diff, accept/reject,
   snapshot before applying.
+- **Questions** sidebar tab → up to 10 follow-up questions based on the combined
+  article text, to guide additional notes.
 - **History** → list/restore snapshots (current draft snapshotted first).
 - Chat provider resolution: `chat` profile → vision profile → `CHAT_*`/`OPENAI_*`
   env; consent enforced; cancellation aborts the request.

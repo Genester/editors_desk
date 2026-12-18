@@ -264,6 +264,10 @@ export type GeneratedDraft = {
   warnings: string[]
 }
 
+export type SuggestedQuestions = {
+  questions: string[]
+}
+
 export type SnapshotSummary = {
   id: string
   reason: string
@@ -299,6 +303,19 @@ export function generateDraft(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(outline ? { outline: { sections: outline } } : {}),
+    signal,
+  })
+}
+
+export function suggestQuestions(
+  documentId: string,
+  text: string,
+  signal?: AbortSignal,
+): Promise<SuggestedQuestions> {
+  return request(`/api/documents/${documentId}/ai/questions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
     signal,
   })
 }

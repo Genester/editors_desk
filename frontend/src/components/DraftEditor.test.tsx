@@ -564,6 +564,128 @@ describe('DraftEditor', () => {
     ).toBeInTheDocument()
   })
 
+  it('updates the attribution footer text from the server after saving', async () => {
+    vi.mocked(getDraft).mockResolvedValue({
+      version_id: 'version-1',
+      updated_at: '2026-01-01T00:00:00Z',
+      blocks: [
+        {
+          id: 'block-1',
+          position: 0,
+          block_type: 'paragraph',
+          content: {
+            type: 'paragraph',
+            attrs: { blockId: 'block-1', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'Body text.' }],
+          },
+          origin: 'new',
+          sources: [],
+        },
+        {
+          id: 'footer',
+          position: 1,
+          block_type: 'paragraph',
+          content: {
+            type: 'paragraph',
+            attrs: {
+              blockId: 'footer',
+              origin: 'ai',
+              sources: [],
+              attributionFooter: true,
+            },
+            content: [
+              {
+                type: 'text',
+                text: 'Drafted with Editors Desk: 0% of words match your notes or edits; the rest were AI-generated.',
+              },
+            ],
+          },
+          origin: 'ai',
+          provenance_locked: true,
+          sources: [],
+        },
+      ],
+    })
+    vi.mocked(saveDraft).mockResolvedValue({
+      version_id: 'version-1',
+      updated_at: '2026-01-01T00:00:01Z',
+      blocks: [
+        {
+          id: 'block-1',
+          position: 0,
+          block_type: 'paragraph',
+          content: {
+            type: 'paragraph',
+            attrs: { blockId: 'block-1', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'Body text.' }],
+          },
+          origin: 'new',
+          sources: [],
+        },
+        {
+          id: 'footer',
+          position: 1,
+          block_type: 'paragraph',
+          content: {
+            type: 'paragraph',
+            attrs: {
+              blockId: 'footer',
+              origin: 'ai',
+              sources: [],
+              attributionFooter: true,
+            },
+            content: [
+              {
+                type: 'text',
+                text: 'Drafted with Editors Desk: 50% of words match your notes or edits; the rest were AI-generated.',
+              },
+            ],
+          },
+          origin: 'ai',
+          provenance_locked: true,
+          sources: [],
+        },
+      ],
+    })
+
+    const ref = createRef<DraftEditorHandle>()
+    render(
+      <DraftEditor
+        ref={ref}
+        documentId="doc-1"
+        title="Draft"
+        sources={[source]}
+        onRevealSource={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    await waitFor(() =>
+      expect(document.querySelector('.ProseMirror')).toHaveTextContent(
+        'Drafted with Editors Desk: 0%',
+      ),
+    )
+
+    act(() => {
+      ref.current?.insertSource(1, 'Another note')
+    })
+
+    await waitFor(
+      () =>
+        expect(document.querySelector('.ProseMirror')).toHaveTextContent(
+          'Drafted with Editors Desk: 50%',
+        ),
+      { timeout: 3000 },
+    )
+
+    const calls = vi.mocked(saveDraft).mock.calls
+    const savedBlocks = calls[calls.length - 1][1]
+    const footerBlock = savedBlocks.find((block) => block.id === 'footer')
+    const savedAttrs = (footerBlock?.content as { attrs?: Record<string, unknown> })
+      .attrs
+    expect(savedAttrs?.attributionFooter).toBe(true)
+  })
+
   it('loads an existing draft with citation attributes', async () => {
     vi.mocked(getDraft).mockResolvedValue({
       version_id: 'version-1',

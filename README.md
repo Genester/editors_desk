@@ -114,7 +114,9 @@ The editor exposes **Organize notes**, **Generate draft**, **Fix grammar**
 (applies across the whole document), **Style…** (applies to the selected
 block), and **History**. The right sidebar also has a **Questions** tab that
 suggests up to 10 follow-up questions from the combined article text, to guide
-notes the author may want to upload next. Text actions use the `chat` provider profile when
+notes the author may want to upload next. Generated drafts end with a one-line
+Editors Desk attribution footer showing the percentage of words that match the
+notes or user edits versus AI-generated text; it is recalculated on save. Text actions use the `chat` provider profile when
 configured, otherwise the configured vision provider, otherwise `CHAT_*` /
 `OPENAI_*` environment variables. Every generation snapshots the current draft
 first; accepted rewrites also snapshot before applying. Unknown `[n]` citations

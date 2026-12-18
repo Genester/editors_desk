@@ -186,6 +186,13 @@ const Provenance = Extension.create({
             renderHTML: (attributes) =>
               attributes.provenanceLocked ? { 'data-provenance-locked': 'true' } : {},
           },
+          attributionFooter: {
+            default: false,
+            parseHTML: (element) =>
+              element.getAttribute('data-attribution-footer') === 'true',
+            renderHTML: (attributes) =>
+              attributes.attributionFooter ? { 'data-attribution-footer': 'true' } : {},
+          },
         },
       },
     ]
@@ -1320,6 +1327,12 @@ function applyServerProvenance(editor: Editor, draft: Draft) {
   const byId = new Map(draft.blocks.map((block) => [block.id, block]))
   const transaction = editor.state.tr
   let changed = false
+  const footerUpdates: {
+    offset: number
+    node: ProseMirrorNode
+    attrs: Record<string, unknown>
+    text: string
+  }[] = []
 
   editor.state.doc.forEach((node, offset) => {
     const block = byId.get(node.attrs.blockId as string)
@@ -1332,6 +1345,23 @@ function applyServerProvenance(editor: Editor, draft: Draft) {
       ? (node.attrs.sources as number[])
       : []
     const currentMatches = readSourceMatches(node.attrs.sourceMatches)
+    const attrs = {
+      ...node.attrs,
+      origin: block.origin,
+      sources,
+      sourceMatches,
+      provenanceLocked,
+    }
+
+    const blockAttrs = (block.content as { attrs?: Record<string, unknown> }).attrs
+    if (blockAttrs?.attributionFooter === true) {
+      const text = extractNodeText(block.content)
+      if (text && node.textContent !== text) {
+        footerUpdates.push({ offset, node, attrs, text })
+        changed = true
+        return
+      }
+    }
 
     if (
       node.attrs.origin === block.origin &&
@@ -1342,19 +1372,37 @@ function applyServerProvenance(editor: Editor, draft: Draft) {
       return
     }
 
-    transaction.setNodeMarkup(offset, undefined, {
-      ...node.attrs,
-      origin: block.origin,
-      sources,
-      sourceMatches,
-      provenanceLocked,
-    })
+    transaction.setNodeMarkup(offset, undefined, attrs)
     changed = true
   })
+
+  for (const update of footerUpdates.sort((a, b) => b.offset - a.offset)) {
+    const content = update.text ? editor.schema.text(update.text) : null
+    const replacement = update.node.type.create(update.attrs, content)
+    transaction.replaceWith(
+      update.offset,
+      update.offset + update.node.nodeSize,
+      replacement,
+    )
+  }
 
   if (!changed) return
   transaction.setMeta('provenanceSync', true)
   editor.view.dispatch(transaction)
+}
+
+function extractNodeText(value: unknown): string {
+  if (!value || typeof value !== 'object') return ''
+  const node = value as {
+    type?: string
+    text?: string
+    content?: unknown
+  }
+  if (node.type === 'text' && typeof node.text === 'string') return node.text
+  if (Array.isArray(node.content)) {
+    return node.content.map(extractNodeText).join('')
+  }
+  return ''
 }
 
 function readSelection(editor: Editor): SelectionInfo | null {

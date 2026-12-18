@@ -118,6 +118,8 @@ pub async fn replace_draft(
     validate_blocks(blocks)?;
 
     let source_indexes = load_source_indexes(state, document_id).await?;
+    let mut blocks = blocks.to_vec();
+    refresh_attribution_footers(&mut blocks, &source_indexes);
     let now = chrono::Utc::now().to_rfc3339();
     let mut tx = state.pool.begin().await?;
 
@@ -242,6 +244,39 @@ pub async fn replace_draft(
     tx.commit().await?;
 
     fetch_draft(state, document_id).await
+}
+
+fn refresh_attribution_footers(blocks: &mut [DraftBlockInput], source_indexes: &[SourceIndex]) {
+    let footer_indices: Vec<usize> = blocks
+        .iter()
+        .enumerate()
+        .filter(|(_, block)| provenance::is_attribution_footer(&block.content))
+        .map(|(index, _)| index)
+        .collect();
+    if footer_indices.is_empty() {
+        return;
+    }
+
+    let texts: Vec<(String, String)> = blocks
+        .iter()
+        .filter(|block| !provenance::is_attribution_footer(&block.content))
+        .map(|block| (block.origin.clone(), provenance::block_text(&block.content)))
+        .collect();
+    let pairs: Vec<(&str, &str)> = texts
+        .iter()
+        .map(|(origin, text)| (origin.as_str(), text.as_str()))
+        .collect();
+    let footer =
+        provenance::attribution_footer(provenance::human_word_percent(&pairs, source_indexes));
+
+    for index in footer_indices {
+        if let Some(object) = blocks[index].content.as_object_mut() {
+            object.insert(
+                "content".to_string(),
+                serde_json::json!([{ "type": "text", "text": footer.clone() }]),
+            );
+        }
+    }
 }
 
 pub async fn fetch_draft(state: &AppState, document_id: &str) -> Result<Draft, AppError> {

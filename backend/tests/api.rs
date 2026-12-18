@@ -618,6 +618,13 @@ async fn ai_organize_generate_rewrite_and_snapshot_restore() {
     let generated = json(response).await;
     let blocks = generated["draft"]["blocks"].as_array().unwrap();
     assert!(blocks.len() >= 4);
+    let footer = blocks.last().expect("attribution footer");
+    assert_eq!(footer["content"]["attrs"]["attributionFooter"], true);
+    let footer_text = footer["content"]["content"][0]["text"]
+        .as_str()
+        .expect("footer text");
+    assert!(footer_text.contains("Editors Desk"));
+    assert!(footer_text.contains('%'));
     assert_eq!(generated["snapshot_id"], Value::Null);
     assert!(
         generated["warnings"]
@@ -693,6 +700,79 @@ async fn ai_organize_generate_rewrite_and_snapshot_restore() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(json(response).await["rewritten"], "Rewritten sentence.");
+}
+
+#[tokio::test]
+async fn draft_refreshes_attribution_footer_percentage() {
+    let (state, _dir) = setup().await;
+    let id = create_document(&state, "Attribution").await;
+
+    let response = upload(&state, &id, "notes.txt", "text/plain", b"alpha beta gamma").await;
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    let source_id = json(response).await[0]["id"].as_str().unwrap().to_string();
+    assert_eq!(wait_for_source(&state, &source_id).await["status"], "ready");
+
+    let payload = json!({
+        "blocks": [
+            {
+                "id": "edited",
+                "block_type": "paragraph",
+                "content": {
+                    "type": "paragraph",
+                    "attrs": { "blockId": "edited", "origin": "new", "sources": [] },
+                    "content": [{ "type": "text", "text": "alpha beta" }]
+                },
+                "origin": "new",
+                "sources": []
+            },
+            {
+                "id": "ai-block",
+                "block_type": "paragraph",
+                "content": {
+                    "type": "paragraph",
+                    "attrs": { "blockId": "ai-block", "origin": "ai", "sources": [] },
+                    "content": [{ "type": "text", "text": "alpha delta" }]
+                },
+                "origin": "ai",
+                "sources": []
+            },
+            {
+                "id": "footer",
+                "block_type": "paragraph",
+                "content": {
+                    "type": "paragraph",
+                    "attrs": {
+                        "blockId": "footer",
+                        "origin": "ai",
+                        "sources": [],
+                        "attributionFooter": true
+                    },
+                    "content": [{ "type": "text", "text": "Drafted with Editors Desk: 0%" }]
+                },
+                "origin": "ai",
+                "sources": [],
+                "provenance_locked": true
+            }
+        ]
+    });
+    let response = router(state.clone())
+        .oneshot(json_request(
+            "PUT",
+            &format!("/api/documents/{id}/draft"),
+            payload,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let saved = json(response).await;
+    let footer_text = saved["blocks"][2]["content"]["content"][0]["text"]
+        .as_str()
+        .unwrap();
+    // alpha beta (human) + alpha (matches notes) + delta (AI) = 3/4.
+    assert!(
+        footer_text.contains("75%"),
+        "unexpected footer: {footer_text}"
+    );
 }
 
 #[tokio::test]

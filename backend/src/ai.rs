@@ -7,7 +7,7 @@ use crate::{
     draft_models::{DraftBlockInput, GeneratedDraft},
     draft_store,
     error::AppError,
-    providers,
+    provenance, providers,
     state::AppState,
 };
 
@@ -90,7 +90,7 @@ pub async fn generate(
         .map_err(|error| AppError::Upstream(format!("AI draft generation failed: {error:#}")))?;
 
     let valid: HashSet<i64> = context.seqs.iter().copied().collect();
-    let (blocks, unknown) = markdown_to_blocks(&markdown, &valid);
+    let (mut blocks, unknown) = markdown_to_blocks(&markdown, &valid);
 
     if blocks.is_empty() {
         return Err(AppError::Upstream(
@@ -98,6 +98,7 @@ pub async fn generate(
         ));
     }
 
+    blocks.push(attribution_footer_block());
     let snapshot =
         draft_store::create_snapshot(state, document_id, "before AI draft generation").await?;
     let draft = draft_store::replace_draft(state, document_id, &blocks).await?;
@@ -755,6 +756,28 @@ fn push_plain(nodes: &mut Vec<Value>, plain: &mut String) {
     }
     nodes.push(json!({ "type": "text", "text": plain.clone() }));
     plain.clear();
+}
+
+fn attribution_footer_block() -> DraftBlockInput {
+    let id = uuid::Uuid::new_v4().to_string();
+    DraftBlockInput {
+        id: id.clone(),
+        block_type: "paragraph".to_string(),
+        content: json!({
+            "type": "paragraph",
+            "attrs": {
+                "blockId": id,
+                "origin": "ai",
+                "sources": [],
+                "provenanceLocked": true,
+                "attributionFooter": true
+            },
+            "content": [ { "type": "text", "text": provenance::attribution_footer(0) } ]
+        }),
+        origin: "ai".to_string(),
+        provenance_locked: true,
+        sources: Vec::new(),
+    }
 }
 
 fn block_attrs(sources: &[i64]) -> Value {

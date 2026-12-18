@@ -58,7 +58,9 @@ provider-agnostic (BYO key), and every destructive AI action is snapshotted.
 ### Phase 4 — AI actions
 - **Organize notes** → outline + duplicate proposal with source numbers.
 - **Generate draft** → Markdown → blocks, validated `[n]` citations, automatic
-  snapshot before replacement, warnings for dropped citations.
+  snapshot before replacement, warnings for dropped citations, and a final
+  Editors Desk attribution footer with the percentage of words matching notes or
+  user edits (recalculated on save).
 - **Fix grammar / Style…** → block rewrite with word-level diff, accept/reject,
   snapshot before applying.
 - **Questions** sidebar tab → up to 10 follow-up questions based on the combined

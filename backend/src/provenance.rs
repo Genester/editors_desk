@@ -84,6 +84,46 @@ pub fn auto_matches(block_text: &str, sources: &[SourceIndex]) -> Vec<SourceMatc
         .collect()
 }
 
+/// Percentage of meaningful words in the draft that come from the author's
+/// notes (matching source text) or from user-authored blocks (`new`/`source`)
+/// rather than AI-generated text. `blocks` contains `(origin, text)` pairs and
+/// must not include the attribution footer itself.
+pub fn human_word_percent(blocks: &[(&str, &str)], sources: &[SourceIndex]) -> u32 {
+    let source_words: HashSet<&str> = sources
+        .iter()
+        .flat_map(|source| source.words.iter().map(String::as_str))
+        .collect();
+
+    let mut total = 0usize;
+    let mut human = 0usize;
+    for (origin, text) in blocks {
+        let human_block = matches!(*origin, "source" | "new");
+        for token in tokenize(text) {
+            total += 1;
+            if human_block || source_words.contains(token.as_str()) {
+                human += 1;
+            }
+        }
+    }
+
+    if total == 0 {
+        0
+    } else {
+        ((human as f64 / total as f64) * 100.0).round() as u32
+    }
+}
+
+pub fn attribution_footer(percent: u32) -> String {
+    let percent = percent.min(100);
+    format!(
+        "Drafted with Editors Desk: {percent}% of words match your notes or edits; the rest were AI-generated."
+    )
+}
+
+pub fn is_attribution_footer(content: &Value) -> bool {
+    content["attrs"]["attributionFooter"] == Value::Bool(true)
+}
+
 fn collect_text(value: &Value, out: &mut String) {
     match value {
         Value::Object(object) => {
@@ -273,5 +313,26 @@ mod tests {
         assert_eq!(matches[0].seq_no, 1);
         assert_eq!(matches[0].confidence, 100.0);
         assert!(matches.iter().all(|m| m.seq_no != 5));
+    }
+
+    #[test]
+    fn computes_human_word_percentage_from_notes_and_edits() {
+        let sources = vec![index_source(1, "alpha beta gamma")];
+        let blocks = [
+            ("ai", "alpha beta invented words"),
+            ("new", "fresh original phrasing"),
+            ("source", "alpha copied note"),
+        ];
+        // Meaningful words: alpha, beta, invented, words (2 match),
+        // my, own, phrasing (3 human), alpha, copied, note (3 human).
+        assert_eq!(human_word_percent(&blocks, &sources), 80);
+    }
+
+    #[test]
+    fn builds_attribution_footer_line() {
+        let line = attribution_footer(72);
+        assert!(line.contains("Editors Desk"));
+        assert!(line.contains("72%"));
+        assert!(line.contains("AI-generated"));
     }
 }

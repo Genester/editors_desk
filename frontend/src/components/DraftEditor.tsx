@@ -72,6 +72,24 @@ type SelectionInfo = {
   sourceMatches: SourceMatch[]
 }
 
+type RewriteUnit = {
+  pos: number
+  text: string
+  blockId: string
+}
+
+type RewriteChange = {
+  pos: number
+  original: string
+  suggested: string
+}
+
+type RewriteSuggestion = {
+  original: string
+  suggested: string
+  changes: RewriteChange[]
+}
+
 type SaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error'
 
 const BLOCK_TYPES = [
@@ -210,11 +228,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
   const [copied, setCopied] = useState(false)
   const [appendSources, setAppendSources] = useState(false)
   const [organize, setOrganize] = useState<OrganizeProposal | null>(null)
-  const [suggestion, setSuggestion] = useState<{
-    original: string
-    suggested: string
-    pos: number
-  } | null>(null)
+  const [suggestion, setSuggestion] = useState<RewriteSuggestion | null>(null)
   const [snapshots, setSnapshots] = useState<SnapshotSummary[] | null>(null)
   const [aiBusy, setAiBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -618,13 +632,104 @@ export const DraftEditor = forwardRef(function DraftEditor(
     return { pos, size: node.nodeSize, text: node.textContent, id: blockId }
   }
 
+  function documentRewriteUnits(): RewriteUnit[] {
+    if (!editor) return []
+    ensureBlockIds(editor)
+
+    const units: RewriteUnit[] = []
+    const collect = (node: ProseMirrorNode, pos: number, blockId: string) => {
+      if (node.isTextblock) {
+        if (!['paragraph', 'heading', 'codeBlock'].includes(node.type.name)) return
+        const text = node.textContent
+        if (!text.trim()) return
+        units.push({ pos, text, blockId })
+        return
+      }
+      node.forEach((child, offset) => {
+        collect(child, pos + 1 + offset, blockId)
+      })
+    }
+
+    editor.state.doc.forEach((node, offset) => {
+      const blockId = node.attrs.blockId as string | undefined
+      if (!blockId) return
+      collect(node, offset, blockId)
+    })
+    return units
+  }
+
+  async function rewriteUnits(
+    units: RewriteUnit[],
+    mode: 'grammar' | 'style',
+    instruction: string | undefined,
+    signal: AbortSignal,
+  ): Promise<RewriteChange[]> {
+    const results: { unit: RewriteUnit; rewritten: string }[] = new Array(
+      units.length,
+    )
+    let next = 0
+    let failure: unknown = null
+
+    async function worker() {
+      while (!failure) {
+        if (signal.aborted) {
+          throw new DOMException('The request was aborted.', 'AbortError')
+        }
+        const index = next
+        next += 1
+        if (index >= units.length) return
+        const unit = units[index]
+        try {
+          const result = await rewriteBlock(
+            documentId,
+            {
+              block_id: unit.blockId,
+              text: unit.text,
+              mode,
+              instruction,
+            },
+            signal,
+          )
+          results[index] = { unit, rewritten: result.rewritten }
+        } catch (error) {
+          failure = error
+          return
+        }
+      }
+    }
+
+    const workerCount = Math.min(4, units.length)
+    await Promise.all(Array.from({ length: workerCount }, () => worker()))
+    if (failure) throw failure
+
+    return results
+      .filter(
+        ({ unit, rewritten }) => rewritten.trim() !== unit.text.trim(),
+      )
+      .map(({ unit, rewritten }) => ({
+        pos: unit.pos,
+        original: unit.text,
+        suggested: rewritten,
+      }))
+  }
+
   async function runRewrite(mode: 'grammar' | 'style') {
     if (!editor) return
-    const target = currentBlockForRewrite()
-    if (!target) return
 
+    let units: RewriteUnit[]
     let instruction: string | undefined
-    if (mode === 'style') {
+
+    if (mode === 'grammar') {
+      units = documentRewriteUnits()
+      if (units.length === 0) {
+        setNotice('There is no text to check.')
+        return
+      }
+    } else {
+      const target = currentBlockForRewrite()
+      if (!target) return
+      units = [{ pos: target.pos, text: target.text, blockId: target.id }]
+
       const answer = window.prompt(
         'How should this block change?',
         'More concise and clear, preserving my voice',
@@ -633,31 +738,30 @@ export const DraftEditor = forwardRef(function DraftEditor(
       instruction = answer.trim() || undefined
     }
 
+    if (!(await flushDraft())) return
+
     const controller = startRequest()
     try {
-      const result = await rewriteBlock(
-        documentId,
-        {
-          block_id: target.id,
-          text: target.text,
-          mode,
-          instruction,
-        },
+      const changes = await rewriteUnits(
+        units,
+        mode,
+        instruction,
         controller.signal,
       )
 
-      if (result.rewritten.trim() === target.text.trim()) {
+      if (changes.length === 0) {
         setNotice('No changes were suggested.')
         return
       }
 
       setSuggestion({
-        original: target.text,
-        suggested: result.rewritten,
-        pos: target.pos,
+        original: changes.map((change) => change.original).join('\n\n'),
+        suggested: changes.map((change) => change.suggested).join('\n\n'),
+        changes,
       })
     } catch (error) {
       if (!isAbortError(error)) {
+        controller.abort()
         onError(error instanceof Error ? error.message : String(error))
       }
     } finally {
@@ -672,22 +776,31 @@ export const DraftEditor = forwardRef(function DraftEditor(
     setAiBusy(true)
     try {
       await createSnapshot(documentId, 'before AI rewrite')
-      const node = editor.state.doc.nodeAt(suggestion.pos)
-      if (!node || node.textContent !== suggestion.original) {
-        throw new Error('The block changed while the suggestion was open. Try again.')
+      const changes = [...suggestion.changes].sort((a, b) => b.pos - a.pos)
+      for (const change of changes) {
+        const node = editor.state.doc.nodeAt(change.pos)
+        if (!node || node.textContent !== change.original) {
+          throw new Error('The block changed while the suggestion was open. Try again.')
+        }
       }
 
-      const content = suggestion.suggested
-        ? editor.schema.text(suggestion.suggested)
-        : null
-      const replacement = node.type.create({ ...node.attrs }, content)
-      editor.view.dispatch(
-        editor.state.tr.replaceWith(
-          suggestion.pos,
-          suggestion.pos + node.nodeSize,
+      const transaction = editor.state.tr
+      for (const change of changes) {
+        const node = editor.state.doc.nodeAt(change.pos)
+        if (!node) {
+          throw new Error('The block changed while the suggestion was open. Try again.')
+        }
+        const content = change.suggested
+          ? editor.schema.text(change.suggested)
+          : null
+        const replacement = node.type.create({ ...node.attrs }, content)
+        transaction.replaceWith(
+          change.pos,
+          change.pos + node.nodeSize,
           replacement,
-        ),
-      )
+        )
+      }
+      editor.view.dispatch(transaction)
       setSuggestion(null)
       setNotice('Rewrite applied. The previous draft was snapshotted.')
     } catch (error) {

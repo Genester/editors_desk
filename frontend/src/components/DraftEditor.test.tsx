@@ -219,6 +219,97 @@ describe('DraftEditor', () => {
     expect(createSnapshot).toHaveBeenCalledWith('doc-1', 'before AI rewrite')
   })
 
+  it('fixes grammar across the whole document and applies all changes', async () => {
+    vi.mocked(getDraft).mockResolvedValue({
+      version_id: 'version-1',
+      updated_at: '2026-01-01T00:00:00Z',
+      blocks: [
+        {
+          id: 'heading-1',
+          position: 0,
+          block_type: 'heading',
+          content: {
+            type: 'heading',
+            attrs: { level: 2, blockId: 'heading-1', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'Introdution' }],
+          },
+          origin: 'new',
+          sources: [],
+        },
+        {
+          id: 'block-1',
+          position: 1,
+          block_type: 'paragraph',
+          content: {
+            type: 'paragraph',
+            attrs: { blockId: 'block-1', origin: 'new', sources: [] },
+            content: [{ type: 'text', text: 'First paragraph.' }],
+          },
+          origin: 'new',
+          sources: [],
+        },
+        {
+          id: 'list-1',
+          position: 2,
+          block_type: 'bulletList',
+          content: {
+            type: 'bulletList',
+            attrs: { blockId: 'list-1', origin: 'new', sources: [] },
+            content: [
+              {
+                type: 'listItem',
+                content: [
+                  {
+                    type: 'paragraph',
+                    content: [{ type: 'text', text: 'Second paragraph.' }],
+                  },
+                ],
+              },
+            ],
+          },
+          origin: 'new',
+          sources: [],
+        },
+      ],
+    })
+    vi.mocked(rewriteBlock).mockImplementation(async (_documentId, input) => {
+      if (input.text === 'Introdution') return { rewritten: 'Introduction' }
+      if (input.text === 'First paragraph.') return { rewritten: 'First paragraph fixed.' }
+      if (input.text === 'Second paragraph.') return { rewritten: 'Second paragraph fixed.' }
+      return { rewritten: input.text }
+    })
+
+    const user = userEvent.setup()
+    render(
+      <DraftEditor
+        documentId="doc-1"
+        title="Draft"
+        sources={[source]}
+        onRevealSource={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    await waitFor(() =>
+      expect(document.querySelector('.ProseMirror')).toHaveTextContent(
+        'First paragraph.',
+      ),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Fix grammar' }))
+    expect(await screen.findByText('Suggested rewrite')).toBeInTheDocument()
+    await waitFor(() => expect(rewriteBlock).toHaveBeenCalledTimes(3))
+
+    await user.click(screen.getByRole('button', { name: 'Accept rewrite' }))
+    await waitFor(() => {
+      const text = document.querySelector('.ProseMirror')?.textContent ?? ''
+      expect(text).toContain('Introduction')
+      expect(text).toContain('First paragraph fixed.')
+      expect(text).toContain('Second paragraph fixed.')
+    })
+    expect(createSnapshot).toHaveBeenCalledWith('doc-1', 'before AI rewrite')
+  })
+
   it('reports draft headings to the outline callback', async () => {
     vi.mocked(getDraft).mockResolvedValue({
       version_id: 'version-1',

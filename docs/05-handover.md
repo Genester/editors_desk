@@ -165,9 +165,9 @@ Makefile                dev/check/test/e2e/package/backup/restore/docker
   outline is not editable, and duplicates cannot be resolved manually.
 - **AI section-level regeneration** — generation replaces the whole draft;
   per-section regenerate/edit-outline is not implemented.
-- **Selection-level rewrites** — grammar/style works on a whole paragraph,
-  heading, or code block; no arbitrary selection, multi-block, or saved custom
-  style profiles.
+- **Selection-level rewrites** — grammar checks the whole document (block by
+  block); style works on a single paragraph, heading, or code block. No
+  arbitrary selection or saved custom style profiles.
 - **Factual-consistency warnings** — “claims not supported by sources” not built.
 - **Source UX gaps** — duplicate-upload detection, source reordering, paste-as-
   source, editing extracted text/corrections, include/exclude toggle in UI

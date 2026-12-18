@@ -110,8 +110,9 @@ stopped.
 
 ### AI writing actions
 
-The editor exposes **Organize notes**, **Generate draft**, **Fix grammar**,
-**Style…**, and **History**. Text actions use the `chat` provider profile when
+The editor exposes **Organize notes**, **Generate draft**, **Fix grammar**
+(applies across the whole document), **Style…** (applies to the selected
+block), and **History**. Text actions use the `chat` provider profile when
 configured, otherwise the configured vision provider, otherwise `CHAT_*` /
 `OPENAI_*` environment variables. Every generation snapshots the current draft
 first; accepted rewrites also snapshot before applying. Unknown `[n]` citations

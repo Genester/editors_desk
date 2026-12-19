@@ -392,6 +392,7 @@ function SourceItem({
   const [extraction, setExtraction] = useState<Extraction | null>(null)
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [imageOpen, setImageOpen] = useState(false)
 
   useEffect(() => {
     if (!expanded || source.status !== 'ready' || extraction) return
@@ -467,14 +468,24 @@ function SourceItem({
         </button>
 
         <div className="source-actions">
-          <a
-            className="link small"
-            href={`/api/sources/${source.id}/file`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Original
-          </a>
+          {source.kind === 'image' ? (
+            <button
+              type="button"
+              className="link small"
+              onClick={() => setImageOpen(true)}
+            >
+              Original
+            </button>
+          ) : (
+            <a
+              className="link small"
+              href={`/api/sources/${source.id}/file`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Original
+            </a>
+          )}
           {source.status === 'ready' ? (
             <button
               type="button"
@@ -508,11 +519,18 @@ function SourceItem({
       {expanded ? (
         <div className="source-detail">
           {source.kind === 'image' ? (
-            <img
-              className="media-preview"
-              src={`/api/sources/${source.id}/file`}
-              alt={`Source ${source.seq_no}: ${source.original_name}`}
-            />
+            <button
+              type="button"
+              className="media-preview-button"
+              onClick={() => setImageOpen(true)}
+              title="Open image in dialog"
+            >
+              <img
+                className="media-preview"
+                src={`/api/sources/${source.id}/file`}
+                alt={`Source ${source.seq_no}: ${source.original_name}`}
+              />
+            </button>
           ) : null}
           {source.kind === 'audio' ? (
             <audio
@@ -538,7 +556,57 @@ function SourceItem({
           ) : null}
         </div>
       ) : null}
+
+      {imageOpen ? (
+        <ImagePreviewDialog source={source} onClose={() => setImageOpen(false)} />
+      ) : null}
     </li>
+  )
+}
+
+function ImagePreviewDialog({
+  source,
+  onClose,
+}: {
+  source: Source
+  onClose: () => void
+}) {
+  useEffect(() => {
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [onClose])
+
+  const titleId = `image-preview-title-${source.id}`
+  return (
+    <div
+      className="dialog-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <div
+        className="dialog image-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
+        <header className="dialog-header">
+          <h2 id={titleId}>{source.original_name}</h2>
+          <button type="button" className="link" onClick={onClose} autoFocus>
+            Close
+          </button>
+        </header>
+        <img
+          className="image-dialog-preview"
+          src={`/api/sources/${source.id}/file`}
+          alt={`Source ${source.seq_no}: ${source.original_name}`}
+        />
+      </div>
+    </div>
   )
 }
 

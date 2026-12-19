@@ -615,7 +615,8 @@ button.danger.ghost:hover {
   background: var(--danger-soft);
 }
 
-button.link {
+button.link,
+a.link {
   border: none;
   background: none;
   padding: 0;
@@ -623,6 +624,10 @@ button.link {
   font: inherit;
   cursor: pointer;
   text-decoration: underline;
+}
+
+.link.small {
+  font-size: 0.78rem;
 }
 
 button.link.danger {
@@ -825,6 +830,28 @@ input[type='checkbox'] {
   max-width: 100%;
   margin-bottom: 0.5rem;
   border-radius: 8px;
+}
+
+.media-preview-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.image-dialog {
+  width: min(960px, 100%);
+}
+
+.image-dialog-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 75vh;
+  margin: 0 auto;
+  border-radius: 8px;
+  object-fit: contain;
 }
 
 .source-error {

@@ -171,8 +171,8 @@ export function HistoryDialog({
 
       {snapshots.length === 0 ? (
         <p className="muted">
-          No snapshots yet. One is saved automatically before AI draft generation and
-          before you accept a rewrite.
+          No snapshots yet. One is saved automatically before AI draft generation and before you
+          accept a rewrite.
         </p>
       ) : (
         <ul className="snapshot-list">
@@ -181,15 +181,11 @@ export function HistoryDialog({
               <div>
                 <strong>{snapshot.reason}</strong>
                 <div className="muted small">
-                  {new Date(snapshot.created_at).toLocaleString()} ·{' '}
-                  {snapshot.block_count} block{snapshot.block_count === 1 ? '' : 's'}
+                  {new Date(snapshot.created_at).toLocaleString()} · {snapshot.block_count} block
+                  {snapshot.block_count === 1 ? '' : 's'}
                 </div>
               </div>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onRestore(snapshot.id)}
-              >
+              <button type="button" disabled={busy} onClick={() => onRestore(snapshot.id)}>
                 Restore
               </button>
             </li>

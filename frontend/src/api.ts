@@ -212,10 +212,7 @@ export function getDraft(documentId: string): Promise<Draft> {
   return request(`/api/documents/${documentId}/draft`)
 }
 
-export function saveDraft(
-  documentId: string,
-  blocks: DraftBlockInput[],
-): Promise<Draft> {
+export function saveDraft(documentId: string, blocks: DraftBlockInput[]): Promise<Draft> {
   return request(`/api/documents/${documentId}/draft`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -333,10 +330,7 @@ export function rewriteBlock(
   })
 }
 
-export function createSnapshot(
-  documentId: string,
-  reason: string,
-): Promise<SnapshotSummary> {
+export function createSnapshot(documentId: string, reason: string): Promise<SnapshotSummary> {
   return request(`/api/documents/${documentId}/snapshots`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -348,16 +342,10 @@ export function listSnapshots(documentId: string): Promise<SnapshotSummary[]> {
   return request(`/api/documents/${documentId}/snapshots`)
 }
 
-export function restoreSnapshot(
-  documentId: string,
-  snapshotId: string,
-): Promise<Draft> {
-  return request(
-    `/api/documents/${documentId}/snapshots/${snapshotId}/restore`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
-    },
-  )
+export function restoreSnapshot(documentId: string, snapshotId: string): Promise<Draft> {
+  return request(`/api/documents/${documentId}/snapshots/${snapshotId}/restore`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  })
 }

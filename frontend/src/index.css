@@ -44,7 +44,7 @@
   background-color: var(--bg);
 }
 
-:root[data-theme='dark'] {
+:root[data-theme="dark"] {
   color-scheme: dark;
 
   /* Nord — dark (Polar Night + Snow Storm + Frost + Aurora) */

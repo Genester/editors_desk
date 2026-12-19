@@ -53,11 +53,7 @@ type Props = {
 export type DraftEditorHandle = {
   insertSource: (seqNo: number, text: string) => void
   scrollToBlock: (blockId: string) => void
-  moveSection: (
-    draggedBlockId: string,
-    targetBlockId: string,
-    position: 'before' | 'after',
-  ) => void
+  moveSection: (draggedBlockId: string, targetBlockId: string, position: 'before' | 'after') => void
   getArticleText: () => string
 }
 
@@ -146,9 +142,7 @@ const Provenance = Extension.create({
                 .filter((value) => Number.isFinite(value))
             },
             renderHTML: (attributes) => {
-              const list = Array.isArray(attributes.sources)
-                ? (attributes.sources as number[])
-                : []
+              const list = Array.isArray(attributes.sources) ? (attributes.sources as number[]) : []
               if (list.length === 0) return {}
               const matches = readSourceMatches(attributes.sourceMatches)
               const confidenceBySeq = new Map(
@@ -157,9 +151,7 @@ const Provenance = Extension.create({
               const label = list
                 .map((seq) => {
                   const confidence = confidenceBySeq.get(seq)
-                  return confidence != null
-                    ? `[${seq}] ${Math.round(confidence)}%`
-                    : `[${seq}]`
+                  return confidence != null ? `[${seq}] ${Math.round(confidence)}%` : `[${seq}]`
                 })
                 .join(' ')
               return {
@@ -187,15 +179,13 @@ const Provenance = Extension.create({
           },
           provenanceLocked: {
             default: false,
-            parseHTML: (element) =>
-              element.getAttribute('data-provenance-locked') === 'true',
+            parseHTML: (element) => element.getAttribute('data-provenance-locked') === 'true',
             renderHTML: (attributes) =>
               attributes.provenanceLocked ? { 'data-provenance-locked': 'true' } : {},
           },
           attributionFooter: {
             default: false,
-            parseHTML: (element) =>
-              element.getAttribute('data-attribution-footer') === 'true',
+            parseHTML: (element) => element.getAttribute('data-attribution-footer') === 'true',
             renderHTML: (attributes) =>
               attributes.attributionFooter ? { 'data-attribution-footer': 'true' } : {},
           },
@@ -241,6 +231,10 @@ export const DraftEditor = forwardRef(function DraftEditor(
   const [selection, setSelection] = useState<SelectionInfo | null>(null)
   const [copied, setCopied] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  const [exportPosition, setExportPosition] = useState<{
+    top: number
+    left: number
+  } | null>(null)
   const [organize, setOrganize] = useState<OrganizeProposal | null>(null)
   const [suggestion, setSuggestion] = useState<RewriteSuggestion | null>(null)
   const [snapshots, setSnapshots] = useState<SnapshotSummary[] | null>(null)
@@ -253,6 +247,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
   const timerRef = useRef<number | null>(null)
   const saveRef = useRef<((editor: Editor) => Promise<void>) | null>(null)
   const exportMenuRef = useRef<HTMLDivElement>(null)
+  const exportButtonRef = useRef<HTMLButtonElement>(null)
   const onOutlineChangeRef = useRef(onOutlineChange)
 
   useEffect(() => {
@@ -422,11 +417,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
         editor.view.dispatch(editor.state.tr.setSelection(selection))
         editor.commands.focus()
       },
-      moveSection(
-        draggedBlockId: string,
-        targetBlockId: string,
-        position: 'before' | 'after',
-      ) {
+      moveSection(draggedBlockId: string, targetBlockId: string, position: 'before' | 'after') {
         if (!editor) return
         moveSection(editor, draggedBlockId, targetBlockId, position)
       },
@@ -442,20 +433,14 @@ export const DraftEditor = forwardRef(function DraftEditor(
     const node = editor.state.doc.nodeAt(selection.pos)
     if (!node) return
 
-    const sourceMatches = selection.sourceMatches.filter((match) =>
-      linked.includes(match.seq_no),
-    )
-    const transaction = editor.state.tr.setNodeMarkup(
-      selection.pos,
-      undefined,
-      {
-        ...node.attrs,
-        origin,
-        sources: linked,
-        sourceMatches,
-        provenanceLocked: true,
-      },
-    )
+    const sourceMatches = selection.sourceMatches.filter((match) => linked.includes(match.seq_no))
+    const transaction = editor.state.tr.setNodeMarkup(selection.pos, undefined, {
+      ...node.attrs,
+      origin,
+      sources: linked,
+      sourceMatches,
+      provenanceLocked: true,
+    })
     editor.view.dispatch(transaction)
     setSelection({ ...selection, origin, sources: linked, sourceMatches })
   }
@@ -498,13 +483,25 @@ export const DraftEditor = forwardRef(function DraftEditor(
     }
   }
 
+  function toggleExportMenu() {
+    if (exportOpen) {
+      setExportOpen(false)
+      return
+    }
+    const rect = exportButtonRef.current?.getBoundingClientRect()
+    if (rect) {
+      setExportPosition({
+        top: rect.bottom + 6,
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - 180)),
+      })
+    }
+    setExportOpen(true)
+  }
+
   useEffect(() => {
     if (!exportOpen) return
     function handlePointer(event: MouseEvent) {
-      if (
-        exportMenuRef.current &&
-        !exportMenuRef.current.contains(event.target as Node)
-      ) {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
         setExportOpen(false)
       }
     }
@@ -583,11 +580,9 @@ export const DraftEditor = forwardRef(function DraftEditor(
   }
 
   function isAbortError(error: unknown): boolean {
-    return (
-      error instanceof DOMException
-        ? error.name === 'AbortError'
-        : error instanceof Error && error.name === 'AbortError'
-    )
+    return error instanceof DOMException
+      ? error.name === 'AbortError'
+      : error instanceof Error && error.name === 'AbortError'
   }
 
   async function runOrganize() {
@@ -607,9 +602,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
     if (!editor) return
     if (
       editor.getText().trim() &&
-      !window.confirm(
-        'Replace the current draft with a new AI draft? A snapshot is saved first.',
-      )
+      !window.confirm('Replace the current draft with a new AI draft? A snapshot is saved first.')
     ) {
       return
     }
@@ -698,9 +691,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
     instruction: string | undefined,
     signal: AbortSignal,
   ): Promise<RewriteChange[]> {
-    const results: { unit: RewriteUnit; rewritten: string }[] = new Array(
-      units.length,
-    )
+    const results: { unit: RewriteUnit; rewritten: string }[] = new Array(units.length)
     let next = 0
     let failure: unknown = null
 
@@ -737,9 +728,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
     if (failure) throw failure
 
     return results
-      .filter(
-        ({ unit, rewritten }) => rewritten.trim() !== unit.text.trim(),
-      )
+      .filter(({ unit, rewritten }) => rewritten.trim() !== unit.text.trim())
       .map(({ unit, rewritten }) => ({
         pos: unit.pos,
         original: unit.text,
@@ -776,12 +765,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
 
     const controller = startRequest()
     try {
-      const changes = await rewriteUnits(
-        units,
-        mode,
-        instruction,
-        controller.signal,
-      )
+      const changes = await rewriteUnits(units, mode, instruction, controller.signal)
 
       if (changes.length === 0) {
         setNotice('No changes were suggested.')
@@ -824,15 +808,9 @@ export const DraftEditor = forwardRef(function DraftEditor(
         if (!node) {
           throw new Error('The block changed while the suggestion was open. Try again.')
         }
-        const content = change.suggested
-          ? editor.schema.text(change.suggested)
-          : null
+        const content = change.suggested ? editor.schema.text(change.suggested) : null
         const replacement = node.type.create({ ...node.attrs }, content)
-        transaction.replaceWith(
-          change.pos,
-          change.pos + node.nodeSize,
-          replacement,
-        )
+        transaction.replaceWith(change.pos, change.pos + node.nodeSize, replacement)
       }
       editor.view.dispatch(transaction)
       setSuggestion(null)
@@ -856,11 +834,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
   }
 
   async function handleRestore(snapshotId: string) {
-    if (
-      !window.confirm(
-        'Restore this snapshot? The current draft is snapshotted first.',
-      )
-    ) {
+    if (!window.confirm('Restore this snapshot? The current draft is snapshotted first.')) {
       return
     }
     if (!(await flushDraft())) return
@@ -879,9 +853,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
   }
 
   const unresolved = selection
-    ? selection.sources.filter(
-        (seqNo) => !sources.some((source) => source.seq_no === seqNo),
-      )
+    ? selection.sources.filter((seqNo) => !sources.some((source) => source.seq_no === seqNo))
     : []
 
   return (
@@ -1006,16 +978,10 @@ export const DraftEditor = forwardRef(function DraftEditor(
           ↗
         </ToolbarButton>
         <span className="toolbar-spacer" />
-        <ToolbarButton
-          title="Undo"
-          onClick={() => editor?.chain().focus().undo().run()}
-        >
+        <ToolbarButton title="Undo" onClick={() => editor?.chain().focus().undo().run()}>
           ↶
         </ToolbarButton>
-        <ToolbarButton
-          title="Redo"
-          onClick={() => editor?.chain().focus().redo().run()}
-        >
+        <ToolbarButton title="Redo" onClick={() => editor?.chain().focus().redo().run()}>
           ↷
         </ToolbarButton>
         <button type="button" className="link small" onClick={() => void handleCopy()}>
@@ -1023,16 +989,22 @@ export const DraftEditor = forwardRef(function DraftEditor(
         </button>
         <div className="export-menu-wrap" ref={exportMenuRef}>
           <button
+            ref={exportButtonRef}
             type="button"
             className="toolbar-button export-toggle"
             aria-haspopup="menu"
             aria-expanded={exportOpen}
-            onClick={() => setExportOpen((open) => !open)}
+            onClick={toggleExportMenu}
           >
             Export <span aria-hidden="true">▾</span>
           </button>
-          {exportOpen ? (
-            <div className="export-menu" role="menu" aria-label="Export format">
+          {exportOpen && exportPosition ? (
+            <div
+              className="export-menu"
+              style={{ top: exportPosition.top, left: exportPosition.left }}
+              role="menu"
+              aria-label="Export format"
+            >
               {EXPORT_OPTIONS.map((option) => (
                 <button
                   key={option.format}
@@ -1110,9 +1082,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
                   [{seqNo}]
                 </span>
               ))}
-              {sources.length === 0 ? (
-                <span className="muted small">no sources yet</span>
-              ) : null}
+              {sources.length === 0 ? <span className="muted small">no sources yet</span> : null}
             </div>
 
             {selection.origin !== 'new' ? (
@@ -1264,12 +1234,10 @@ function moveSection(
   })
 
   const draggedIndex = blocks.findIndex(
-    (block) =>
-      block.headingLevel !== null && block.node.attrs.blockId === draggedBlockId,
+    (block) => block.headingLevel !== null && block.node.attrs.blockId === draggedBlockId,
   )
   const targetIndex = blocks.findIndex(
-    (block) =>
-      block.headingLevel !== null && block.node.attrs.blockId === targetBlockId,
+    (block) => block.headingLevel !== null && block.node.attrs.blockId === targetBlockId,
   )
   if (draggedIndex === -1 || targetIndex === -1) return
 
@@ -1277,8 +1245,7 @@ function moveSection(
   let draggedEnd = draggedIndex + 1
   while (
     draggedEnd < blocks.length &&
-    (blocks[draggedEnd].headingLevel === null ||
-      blocks[draggedEnd].headingLevel! > draggedLevel)
+    (blocks[draggedEnd].headingLevel === null || blocks[draggedEnd].headingLevel! > draggedLevel)
   ) {
     draggedEnd += 1
   }
@@ -1289,8 +1256,7 @@ function moveSection(
   let targetEnd = targetIndex + 1
   while (
     targetEnd < blocks.length &&
-    (blocks[targetEnd].headingLevel === null ||
-      blocks[targetEnd].headingLevel! > targetLevel)
+    (blocks[targetEnd].headingLevel === null || blocks[targetEnd].headingLevel! > targetLevel)
   ) {
     targetEnd += 1
   }
@@ -1299,11 +1265,9 @@ function moveSection(
   const startPos = blocks[draggedIndex].offset
   const endPos = draggedEnd < blocks.length ? blocks[draggedEnd].offset : docSize
   const boundaryIndex = position === 'before' ? targetIndex : targetEnd
-  const boundaryPos =
-    boundaryIndex < blocks.length ? blocks[boundaryIndex].offset : docSize
+  const boundaryPos = boundaryIndex < blocks.length ? blocks[boundaryIndex].offset : docSize
   const sectionSize = endPos - startPos
-  const insertionPos =
-    boundaryPos >= endPos ? boundaryPos - sectionSize : boundaryPos
+  const insertionPos = boundaryPos >= endPos ? boundaryPos - sectionSize : boundaryPos
 
   if (insertionPos === startPos) return
 
@@ -1324,9 +1288,7 @@ function readSourceMatches(value: unknown): SourceMatch[] {
     if (!Number.isFinite(seqNo)) continue
     const rawConfidence = record.confidence
     const confidence =
-      typeof rawConfidence === 'number' && Number.isFinite(rawConfidence)
-        ? rawConfidence
-        : null
+      typeof rawConfidence === 'number' && Number.isFinite(rawConfidence) ? rawConfidence : null
     matches.push({ seq_no: seqNo, confidence })
   }
   return matches
@@ -1381,9 +1343,7 @@ function applyServerProvenance(editor: Editor, draft: Draft) {
     const sources = block.sources.map((source) => source.seq_no)
     const sourceMatches = sourceMatchesFromBlock(block)
     const provenanceLocked = Boolean(block.provenance_locked)
-    const currentSources = Array.isArray(node.attrs.sources)
-      ? (node.attrs.sources as number[])
-      : []
+    const currentSources = Array.isArray(node.attrs.sources) ? (node.attrs.sources as number[]) : []
     const currentMatches = readSourceMatches(node.attrs.sourceMatches)
     const attrs = {
       ...node.attrs,
@@ -1419,11 +1379,7 @@ function applyServerProvenance(editor: Editor, draft: Draft) {
   for (const update of footerUpdates.sort((a, b) => b.offset - a.offset)) {
     const content = update.text ? editor.schema.text(update.text) : null
     const replacement = update.node.type.create(update.attrs, content)
-    transaction.replaceWith(
-      update.offset,
-      update.offset + update.node.nodeSize,
-      replacement,
-    )
+    transaction.replaceWith(update.offset, update.offset + update.node.nodeSize, replacement)
   }
 
   if (!changed) return
@@ -1455,16 +1411,12 @@ function readSelection(editor: Editor): SelectionInfo | null {
   if (!node) return null
 
   const origin =
-    node.attrs.origin === 'source' || node.attrs.origin === 'ai'
-      ? node.attrs.origin
-      : 'new'
+    node.attrs.origin === 'source' || node.attrs.origin === 'ai' ? node.attrs.origin : 'new'
 
   return {
     pos,
     origin,
-    sources: Array.isArray(node.attrs.sources)
-      ? (node.attrs.sources as number[])
-      : [],
+    sources: Array.isArray(node.attrs.sources) ? (node.attrs.sources as number[]) : [],
     sourceMatches: readSourceMatches(node.attrs.sourceMatches),
   }
 }
@@ -1477,8 +1429,7 @@ function serialize(editor: Editor): DraftBlockInput[] {
     const attrs = { ...(node.attrs ?? {}) }
     if (!attrs.blockId) attrs.blockId = newId()
 
-    const origin =
-      attrs.origin === 'source' || attrs.origin === 'ai' ? attrs.origin : 'new'
+    const origin = attrs.origin === 'source' || attrs.origin === 'ai' ? attrs.origin : 'new'
     const sources = Array.isArray(attrs.sources)
       ? (attrs.sources as number[]).map(Number).filter(Number.isFinite)
       : []

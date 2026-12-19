@@ -227,13 +227,11 @@ pub fn normalize_ocr(text: &str) -> String {
             .chars()
             .next()
             .is_some_and(|character| matches!(character, '.' | ',' | ';' | ':' | '!' | '?'))
+            && let Some(previous) = lines.last_mut()
+            && !previous.trim().is_empty()
         {
-            if let Some(previous) = lines.last_mut() {
-                if !previous.trim().is_empty() {
-                    previous.push_str(trimmed);
-                    continue;
-                }
-            }
+            previous.push_str(trimmed);
+            continue;
         }
         lines.push(line);
     }

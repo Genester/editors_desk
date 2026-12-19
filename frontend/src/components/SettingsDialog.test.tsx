@@ -1,12 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  getMediaStatus,
-  listProviders,
-  saveProvider,
-  testProvider,
-} from '../api'
+import { getMediaStatus, listProviders, saveProvider, testProvider } from '../api'
 import { SettingsDialog } from './SettingsDialog'
 import { THEME_STORAGE_KEY } from '../theme'
 import { ThemeProvider } from '../ThemeProvider'
@@ -70,9 +65,7 @@ describe('SettingsDialog', () => {
     await user.clear(model)
     await user.type(model, 'test-vision')
     await user.type(apiKey, 'secret')
-    await user.click(
-      screen.getByLabelText(/I understand images will be sent/i),
-    )
+    await user.click(screen.getByLabelText(/I understand images will be sent/i))
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() =>

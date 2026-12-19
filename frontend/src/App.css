@@ -259,7 +259,7 @@
 
 .outline-item.drop-before::before,
 .outline-item.drop-after::after {
-  content: '';
+  content: "";
   position: absolute;
   left: 0;
   right: 0;
@@ -413,7 +413,9 @@
   padding: 1.75rem 1.5rem;
   text-align: center;
   background: var(--surface-muted);
-  transition: border-color 120ms ease, background 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
 }
 
 .dropzone.dragging {
@@ -807,7 +809,7 @@ button:disabled {
   font-weight: 550;
 }
 
-.settings-form input:not([type='checkbox']) {
+.settings-form input:not([type="checkbox"]) {
   padding: 0.5rem 0.6rem;
   border: 1px solid var(--border-strong);
   border-radius: 7px;
@@ -832,7 +834,7 @@ button:disabled {
   cursor: pointer;
 }
 
-input[type='checkbox'] {
+input[type="checkbox"] {
   accent-color: var(--accent);
 }
 
@@ -949,10 +951,8 @@ input[type='checkbox'] {
 }
 
 .export-menu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 0.3rem);
-  z-index: 20;
+  position: fixed;
+  z-index: 60;
   display: flex;
   flex-direction: column;
   min-width: 155px;

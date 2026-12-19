@@ -243,10 +243,7 @@ function App() {
       </main>
 
       {settingsOpen ? (
-        <SettingsDialog
-          onClose={() => setSettingsOpen(false)}
-          onError={handleError}
-        />
+        <SettingsDialog onClose={() => setSettingsOpen(false)} onError={handleError} />
       ) : null}
     </div>
   )

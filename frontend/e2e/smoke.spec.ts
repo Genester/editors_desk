@@ -89,14 +89,22 @@ test('upload, insert source, autosave, reload, and export', async ({ page, reque
   await page.getByRole('menuitem', { name: /Word/ }).click()
   const docx = await docxDownload
   expect(docx.suggestedFilename()).toBe(`${title}.docx`)
-  expect(readFileSync((await docx.path())!).subarray(0, 2).toString()).toBe('PK')
+  expect(
+    readFileSync((await docx.path())!)
+      .subarray(0, 2)
+      .toString(),
+  ).toBe('PK')
 
   await page.getByRole('button', { name: 'Export' }).click()
   const pdfDownload = page.waitForEvent('download')
   await page.getByRole('menuitem', { name: /PDF/ }).click()
   const pdf = await pdfDownload
   expect(pdf.suggestedFilename()).toBe(`${title}.pdf`)
-  expect(readFileSync((await pdf.path())!).subarray(0, 4).toString()).toBe('%PDF')
+  expect(
+    readFileSync((await pdf.path())!)
+      .subarray(0, 4)
+      .toString(),
+  ).toBe('%PDF')
 })
 
 test('left sidebar collapses and sources live in a right sidebar', async ({ page, request }) => {
@@ -129,9 +137,7 @@ test('left sidebar collapses and sources live in a right sidebar', async ({ page
 
   await sourcesSidebar.getByRole('tab', { name: /Questions/ }).click()
   await expect(sourcesSidebar.getByRole('heading', { name: 'Questions' })).toBeVisible()
-  await expect(
-    sourcesSidebar.getByRole('button', { name: 'Generate questions' }),
-  ).toBeVisible()
+  await expect(sourcesSidebar.getByRole('button', { name: 'Generate questions' })).toBeVisible()
 
   const editorBox = await page.locator('.editor-shell').boundingBox()
   const sidebarBox = await sourcesSidebar.boundingBox()

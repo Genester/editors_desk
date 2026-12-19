@@ -769,9 +769,7 @@ fn push_plain(nodes: &mut Vec<Value>, plain: &mut String) {
 }
 
 fn trim_trailing_whitespace(nodes: &mut [Value], plain: &mut String) {
-    let trimmed = plain
-        .trim_end_matches(|character| character == ' ' || character == '\t')
-        .len();
+    let trimmed = plain.trim_end_matches([' ', '\t']).len();
     plain.truncate(trimmed);
     if !plain.is_empty() {
         return;
@@ -780,9 +778,7 @@ fn trim_trailing_whitespace(nodes: &mut [Value], plain: &mut String) {
         && node["type"] == "text"
         && let Some(text) = node["text"].as_str()
     {
-        let trimmed = text
-            .trim_end_matches(|character| character == ' ' || character == '\t')
-            .to_string();
+        let trimmed = text.trim_end_matches([' ', '\t']).to_string();
         node["text"] = json!(trimmed);
     }
 }

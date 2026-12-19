@@ -19,11 +19,7 @@ export function SourceIcon({ kind, name }: Props) {
   const label = extension ? `${LABELS[kind]} (.${extension})` : LABELS[kind]
 
   return (
-    <span
-      className={`source-icon source-icon-${kind}`}
-      title={label}
-      aria-hidden="true"
-    >
+    <span className={`source-icon source-icon-${kind}`} title={label} aria-hidden="true">
       <svg
         viewBox="0 0 20 20"
         fill="none"

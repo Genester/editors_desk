@@ -61,8 +61,8 @@ export function QuestionsPane({ documentId, getArticleText, onError }: Props) {
         Questions
       </h2>
       <p className="muted small">
-        Follow-up questions the article leaves open. Answer them in notes, upload the notes,
-        and insert them into the draft.
+        Follow-up questions the article leaves open. Answer them in notes, upload the notes, and
+        insert them into the draft.
       </p>
 
       <div className="question-actions">
@@ -107,9 +107,7 @@ export function QuestionsPane({ documentId, getArticleText, onError }: Props) {
 }
 
 function isAbortError(error: unknown): boolean {
-  return (
-    error instanceof DOMException
-      ? error.name === 'AbortError'
-      : error instanceof Error && error.name === 'AbortError'
-  )
+  return error instanceof DOMException
+    ? error.name === 'AbortError'
+    : error instanceof Error && error.name === 'AbortError'
 }

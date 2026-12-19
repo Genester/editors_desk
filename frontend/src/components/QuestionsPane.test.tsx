@@ -23,13 +23,7 @@ describe('QuestionsPane', () => {
     const getArticleText = vi.fn(() => 'The article argues for local-first tools.')
     const user = userEvent.setup()
 
-    render(
-      <QuestionsPane
-        documentId="doc-1"
-        getArticleText={getArticleText}
-        onError={vi.fn()}
-      />,
-    )
+    render(<QuestionsPane documentId="doc-1" getArticleText={getArticleText} onError={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: 'Generate questions' }))
 
@@ -40,12 +34,8 @@ describe('QuestionsPane', () => {
         expect.any(AbortSignal),
       ),
     )
-    expect(
-      await screen.findByText('What evidence supports the main claim?'),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText('Which examples would make the workflow clearer?'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('What evidence supports the main claim?')).toBeInTheDocument()
+    expect(screen.getByText('Which examples would make the workflow clearer?')).toBeInTheDocument()
     expect(getArticleText).toHaveBeenCalledOnce()
   })
 
@@ -53,19 +43,13 @@ describe('QuestionsPane', () => {
     const getArticleText = vi.fn(() => '   ')
     const user = userEvent.setup()
 
-    render(
-      <QuestionsPane
-        documentId="doc-1"
-        getArticleText={getArticleText}
-        onError={vi.fn()}
-      />,
-    )
+    render(<QuestionsPane documentId="doc-1" getArticleText={getArticleText} onError={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: 'Generate questions' }))
 
-    expect(
-      await screen.findByRole('status'),
-    ).toHaveTextContent(/Write or generate the article first/i)
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      /Write or generate the article first/i,
+    )
     expect(suggestQuestions).not.toHaveBeenCalled()
   })
 })

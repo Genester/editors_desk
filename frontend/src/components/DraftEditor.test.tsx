@@ -78,9 +78,7 @@ describe('DraftEditor', () => {
       />,
     )
 
-    await waitFor(() =>
-      expect(document.querySelector('.ProseMirror')).toBeInTheDocument(),
-    )
+    await waitFor(() => expect(document.querySelector('.ProseMirror')).toBeInTheDocument())
     await waitFor(() => expect(getDraft).toHaveBeenCalledOnce())
 
     act(() => {
@@ -114,34 +112,24 @@ describe('DraftEditor', () => {
       />,
     )
 
-    await waitFor(() =>
-      expect(document.querySelector('.ProseMirror')).toBeInTheDocument(),
-    )
+    await waitFor(() => expect(document.querySelector('.ProseMirror')).toBeInTheDocument())
     await waitFor(() => expect(getDraft).toHaveBeenCalledOnce())
 
     act(() => {
-      ref.current?.insertSource(
-        1,
-        'First sentence\n.\nSecond sentence .\n\nThird paragraph!',
-      )
+      ref.current?.insertSource(1, 'First sentence\n.\nSecond sentence .\n\nThird paragraph!')
     })
 
     await waitFor(() => {
-      const paragraphs = Array.from(
-        document.querySelectorAll('.ProseMirror p'),
-      ).map((element) => element.textContent)
-      expect(paragraphs).toEqual([
-        'First sentence. Second sentence.',
-        'Third paragraph!',
-      ])
+      const paragraphs = Array.from(document.querySelectorAll('.ProseMirror p')).map(
+        (element) => element.textContent,
+      )
+      expect(paragraphs).toEqual(['First sentence. Second sentence.', 'Third paragraph!'])
     })
   })
 
   it('organizes notes and generates a draft from the outline', async () => {
     vi.mocked(organizeSources).mockResolvedValue({
-      sections: [
-        { title: 'Opening', summary: 'Set the scene', source_numbers: [1] },
-      ],
+      sections: [{ title: 'Opening', summary: 'Set the scene', source_numbers: [1] }],
       duplicates: [],
       notes: 'Use the first note.',
     })
@@ -179,29 +167,21 @@ describe('DraftEditor', () => {
       />,
     )
 
-    await waitFor(() =>
-      expect(document.querySelector('.ProseMirror')).toBeInTheDocument(),
-    )
+    await waitFor(() => expect(document.querySelector('.ProseMirror')).toBeInTheDocument())
     await waitFor(() => expect(getDraft).toHaveBeenCalledOnce())
 
     await user.click(screen.getByRole('button', { name: 'Organize notes' }))
     expect(await screen.findByText('Opening')).toBeInTheDocument()
-    await user.click(
-      screen.getByRole('button', { name: 'Generate draft from outline' }),
-    )
+    await user.click(screen.getByRole('button', { name: 'Generate draft from outline' }))
 
     await waitFor(() => expect(generateDraft).toHaveBeenCalled())
     expect(vi.mocked(generateDraft).mock.calls[0][1]).toEqual([
       { title: 'Opening', summary: 'Set the scene', source_numbers: [1] },
     ])
     await waitFor(() =>
-      expect(document.querySelector('.ProseMirror')).toHaveTextContent(
-        'Generated body.',
-      ),
+      expect(document.querySelector('.ProseMirror')).toHaveTextContent('Generated body.'),
     )
-    expect(
-      await screen.findByText(/Unknown citation \[9\] was dropped/),
-    ).toBeInTheDocument()
+    expect(await screen.findByText(/Unknown citation \[9\] was dropped/)).toBeInTheDocument()
   })
 
   it('shows a diff and applies an accepted rewrite', async () => {
@@ -237,9 +217,7 @@ describe('DraftEditor', () => {
     )
 
     await waitFor(() =>
-      expect(document.querySelector('.ProseMirror')).toHaveTextContent(
-        'Original text.',
-      ),
+      expect(document.querySelector('.ProseMirror')).toHaveTextContent('Original text.'),
     )
 
     await user.click(screen.getByRole('button', { name: 'Fix grammar' }))
@@ -248,9 +226,7 @@ describe('DraftEditor', () => {
 
     await user.click(screen.getByRole('button', { name: 'Accept rewrite' }))
     await waitFor(() =>
-      expect(document.querySelector('.ProseMirror')).toHaveTextContent(
-        'Better text.',
-      ),
+      expect(document.querySelector('.ProseMirror')).toHaveTextContent('Better text.'),
     )
     expect(createSnapshot).toHaveBeenCalledWith('doc-1', 'before AI rewrite')
   })
@@ -327,9 +303,7 @@ describe('DraftEditor', () => {
     )
 
     await waitFor(() =>
-      expect(document.querySelector('.ProseMirror')).toHaveTextContent(
-        'First paragraph.',
-      ),
+      expect(document.querySelector('.ProseMirror')).toHaveTextContent('First paragraph.'),
     )
 
     await user.click(screen.getByRole('button', { name: 'Fix grammar' }))
@@ -588,16 +562,12 @@ describe('DraftEditor', () => {
     )
 
     await waitFor(() =>
-      expect(document.querySelector('.ProseMirror')).toHaveTextContent(
-        'Auto tagged text.',
-      ),
+      expect(document.querySelector('.ProseMirror')).toHaveTextContent('Auto tagged text.'),
     )
 
     const block = document.querySelector('.ProseMirror [data-sources="1"]')
     expect(block).toHaveAttribute('data-source-label', '[1] 84%')
-    expect(
-      await screen.findByRole('button', { name: /1\s*84%/ }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /1\s*84%/ })).toBeInTheDocument()
   })
 
   it('updates the attribution footer text from the server after saving', async () => {
@@ -717,8 +687,7 @@ describe('DraftEditor', () => {
     const calls = vi.mocked(saveDraft).mock.calls
     const savedBlocks = calls[calls.length - 1][1]
     const footerBlock = savedBlocks.find((block) => block.id === 'footer')
-    const savedAttrs = (footerBlock?.content as { attrs?: Record<string, unknown> })
-      .attrs
+    const savedAttrs = (footerBlock?.content as { attrs?: Record<string, unknown> }).attrs
     expect(savedAttrs?.attributionFooter).toBe(true)
   })
 
@@ -753,9 +722,7 @@ describe('DraftEditor', () => {
     )
 
     await waitFor(() =>
-      expect(document.querySelector('.ProseMirror')).toHaveTextContent(
-        'Existing sourced text',
-      ),
+      expect(document.querySelector('.ProseMirror')).toHaveTextContent('Existing sourced text'),
     )
 
     const block = document.querySelector('.ProseMirror [data-origin="source"]')

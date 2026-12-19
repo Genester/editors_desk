@@ -27,9 +27,7 @@ describe('api client', () => {
       }),
     )
 
-    await expect(listDocuments()).resolves.toEqual([
-      { id: 'doc-1', title: 'Notes' },
-    ])
+    await expect(listDocuments()).resolves.toEqual([{ id: 'doc-1', title: 'Notes' }])
   })
 
   it('surfaces API error messages', async () => {

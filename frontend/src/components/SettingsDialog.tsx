@@ -110,9 +110,7 @@ export function SettingsDialog({ onClose, onError }: Props) {
       setHasKey(false)
       setConsent(false)
       setApiKey('')
-      setProviders((current) =>
-        current.filter((provider) => provider.capability !== 'vision'),
-      )
+      setProviders((current) => current.filter((provider) => provider.capability !== 'vision'))
       setMessage({ ok: true, text: 'Provider removed.' })
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error))
@@ -129,12 +127,7 @@ export function SettingsDialog({ onClose, onError }: Props) {
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="settings-title"
-      >
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <header className="dialog-header">
           <h2 id="settings-title">Settings</h2>
           <button type="button" className="link" onClick={onClose}>
@@ -159,8 +152,8 @@ export function SettingsDialog({ onClose, onError }: Props) {
         <section className="settings-section">
           <h3>Vision provider (OCR)</h3>
           <p className="muted small">
-            Images are sent to this OpenAI-compatible endpoint for text extraction.
-            Audio is transcribed locally with Whisper by default.
+            Images are sent to this OpenAI-compatible endpoint for text extraction. Audio is
+            transcribed locally with Whisper by default.
           </p>
 
           <form className="settings-form" onSubmit={(event) => void handleSave(event)}>
@@ -237,8 +230,8 @@ export function SettingsDialog({ onClose, onError }: Props) {
             ) : (
               <div>
                 <p className="error small">
-                  Not installed. Run <code>make setup-whisper</code> to download the
-                  binary and model.
+                  Not installed. Run <code>make setup-whisper</code> to download the binary and
+                  model.
                 </p>
                 <p className="muted small">
                   Looked for {media.whisper.binary} and {media.whisper.model}

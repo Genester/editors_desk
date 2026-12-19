@@ -8,11 +8,7 @@ import {
   type Extraction,
   type Source,
 } from '../api'
-import {
-  DraftEditor,
-  type DraftEditorHandle,
-  type OutlineItem,
-} from './DraftEditor'
+import { DraftEditor, type DraftEditorHandle, type OutlineItem } from './DraftEditor'
 import { QuestionsPane } from './QuestionsPane'
 import { SourceIcon } from './SourceIcon'
 
@@ -25,8 +21,7 @@ type Props = {
   onOpenSettings: () => void
 }
 
-const ACCEPTED =
-  '.txt,.md,.markdown,.docx,.pdf,.png,.jpg,.jpeg,.webp,.mp3,.m4a,.wav,.ogg,.flac'
+const ACCEPTED = '.txt,.md,.markdown,.docx,.pdf,.png,.jpg,.jpeg,.webp,.mp3,.m4a,.wav,.ogg,.flac'
 
 export function DocumentView({
   detail,
@@ -40,9 +35,7 @@ export function DocumentView({
   const [uploading, setUploading] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
-  const [sidebarPane, setSidebarPane] = useState<'sources' | 'outline' | 'questions'>(
-    'sources',
-  )
+  const [sidebarPane, setSidebarPane] = useState<'sources' | 'outline' | 'questions'>('sources')
   const [outline, setOutline] = useState<OutlineItem[]>([])
   const [draggedOutlineId, setDraggedOutlineId] = useState<string | null>(null)
   const [outlineDropTarget, setOutlineDropTarget] = useState<{
@@ -231,11 +224,7 @@ export function DocumentView({
                 />
                 <p>
                   <strong>{uploading ? 'Uploading…' : 'Drop notes here'}</strong> or{' '}
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => inputRef.current?.click()}
-                  >
+                  <button type="button" className="link" onClick={() => inputRef.current?.click()}>
                     choose files
                   </button>
                 </p>
@@ -262,9 +251,7 @@ export function DocumentView({
                       source={source}
                       expanded={source.id === expandedId}
                       onToggle={() =>
-                        setExpandedId((current) =>
-                          current === source.id ? null : source.id,
-                        )
+                        setExpandedId((current) => (current === source.id ? null : source.id))
                       }
                       onRefresh={onRefresh}
                       onError={onError}
@@ -291,9 +278,7 @@ export function DocumentView({
                   {outline.map((item) => {
                     const isDragging = draggedOutlineId === item.id
                     const dropPosition =
-                      outlineDropTarget?.id === item.id
-                        ? outlineDropTarget.position
-                        : null
+                      outlineDropTarget?.id === item.id ? outlineDropTarget.position : null
                     return (
                       <li
                         key={item.id}
@@ -451,10 +436,7 @@ function SourceItem({
   }
 
   return (
-    <li
-      id={`source-${source.id}`}
-      className={`source-card ${expanded ? 'expanded' : ''}`}
-    >
+    <li id={`source-${source.id}`} className={`source-card ${expanded ? 'expanded' : ''}`}>
       <div className="source-row">
         <button type="button" className="source-toggle" onClick={onToggle} aria-expanded={expanded}>
           <span className="source-number">[{source.seq_no}]</span>
@@ -469,11 +451,7 @@ function SourceItem({
 
         <div className="source-actions">
           {source.kind === 'image' ? (
-            <button
-              type="button"
-              className="link small"
-              onClick={() => setImageOpen(true)}
-            >
+            <button type="button" className="link small" onClick={() => setImageOpen(true)}>
               Original
             </button>
           ) : (
@@ -497,11 +475,21 @@ function SourceItem({
             </button>
           ) : null}
           {source.status === 'failed' ? (
-            <button type="button" className="link small" disabled={busy} onClick={() => void handleRetry()}>
+            <button
+              type="button"
+              className="link small"
+              disabled={busy}
+              onClick={() => void handleRetry()}
+            >
               Retry
             </button>
           ) : null}
-          <button type="button" className="link small danger" disabled={busy} onClick={() => void handleDelete()}>
+          <button
+            type="button"
+            className="link small danger"
+            disabled={busy}
+            onClick={() => void handleDelete()}
+          >
             Delete
           </button>
         </div>
@@ -564,13 +552,7 @@ function SourceItem({
   )
 }
 
-function ImagePreviewDialog({
-  source,
-  onClose,
-}: {
-  source: Source
-  onClose: () => void
-}) {
+function ImagePreviewDialog({ source, onClose }: { source: Source; onClose: () => void }) {
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
       if (event.key === 'Escape') onClose()
@@ -611,8 +593,7 @@ function ImagePreviewDialog({
 }
 
 function StatusBadge({ status }: { status: Source['status'] }) {
-  const label =
-    status === 'ready' ? 'ready' : status === 'processing' ? 'processing' : 'failed'
+  const label = status === 'ready' ? 'ready' : status === 'processing' ? 'processing' : 'failed'
   return <span className={`badge ${status}`}>{label}</span>
 }
 

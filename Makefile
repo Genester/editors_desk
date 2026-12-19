@@ -73,8 +73,9 @@ lint: ## Lint backend (clippy) and frontend (oxlint)
 	cd backend && cargo clippy --all-targets -- -D warnings
 	cd frontend && bun run lint
 
-fmt: ## Format Rust code
+fmt: ## Format Rust and frontend code
 	cd backend && cargo fmt
+	cd frontend && bun run format
 
 setup-whisper: ## Build whisper.cpp and download the base.en model (needs cmake + git)
 	@mkdir -p "$(WHISPER_DIR)"

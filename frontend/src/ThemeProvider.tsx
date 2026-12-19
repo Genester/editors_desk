@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import {
-  getInitialTheme,
-  THEME_STORAGE_KEY,
-  ThemeContext,
-  type Theme,
-} from './theme'
+import { getInitialTheme, THEME_STORAGE_KEY, ThemeContext, type Theme } from './theme'
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(getInitialTheme)

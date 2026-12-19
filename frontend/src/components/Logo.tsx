@@ -4,7 +4,7 @@ export function LogoMark({ className }: { className?: string }) {
       className={className}
       viewBox="0 0 64 64"
       role="img"
-      aria-label="Editors Desk logo"
+      aria-label="Editors' Desk logo"
       xmlns="http://www.w3.org/2000/svg"
     >
       <rect x="4" y="4" width="56" height="56" rx="15" fill="#5e81ac" />

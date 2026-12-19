@@ -16,7 +16,7 @@ async fn main() {
         data_dir = %config.data_dir.display(),
         host = %config.host,
         port = config.port,
-        "starting Editors Desk"
+        "starting Editors' Desk"
     );
 
     let state = init_state(config.clone())

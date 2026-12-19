@@ -52,7 +52,7 @@
 
 .brand {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.65rem;
   min-width: 0;
 }
@@ -64,8 +64,17 @@
 .brand-logo {
   display: block;
   flex-shrink: 0;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
+  margin-top: -2px;
+}
+
+.sidebar.collapsed .brand {
+  align-items: center;
+}
+
+.sidebar.collapsed .brand-logo {
+  margin-top: 0;
 }
 
 .sidebar-toggle {
@@ -928,6 +937,49 @@ input[type='checkbox'] {
   flex: 1;
 }
 
+.export-menu-wrap {
+  position: relative;
+}
+
+.export-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+}
+
+.export-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.3rem);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 155px;
+  padding: 0.3rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px var(--shadow-strong);
+}
+
+.export-menu-item {
+  padding: 0.45rem 0.6rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.export-menu-item:hover,
+.export-menu-item:focus-visible {
+  background: var(--surface-hover);
+}
+
 .editor-body {
   padding: 1rem 1.25rem 1.25rem;
 }
@@ -1239,14 +1291,6 @@ input[type='checkbox'] {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-.toolbar-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  color: var(--text-muted);
-  cursor: pointer;
 }
 
 @media (prefers-reduced-motion: reduce) {

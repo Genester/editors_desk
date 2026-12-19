@@ -103,6 +103,12 @@ const BLOCK_TYPES = [
   'codeBlock',
 ]
 
+const EXPORT_OPTIONS: { format: ExportFormat; label: string }[] = [
+  { format: 'markdown', label: 'Markdown (.md)' },
+  { format: 'docx', label: 'Word (.docx)' },
+  { format: 'pdf', label: 'PDF (.pdf)' },
+]
+
 function newId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
     return crypto.randomUUID()
@@ -234,7 +240,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
   const [wordCount, setWordCount] = useState(0)
   const [selection, setSelection] = useState<SelectionInfo | null>(null)
   const [copied, setCopied] = useState(false)
-  const [appendSources, setAppendSources] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const [organize, setOrganize] = useState<OrganizeProposal | null>(null)
   const [suggestion, setSuggestion] = useState<RewriteSuggestion | null>(null)
   const [snapshots, setSnapshots] = useState<SnapshotSummary[] | null>(null)
@@ -246,6 +252,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
   const pendingRef = useRef(false)
   const timerRef = useRef<number | null>(null)
   const saveRef = useRef<((editor: Editor) => Promise<void>) | null>(null)
+  const exportMenuRef = useRef<HTMLDivElement>(null)
   const onOutlineChangeRef = useRef(onOutlineChange)
 
   useEffect(() => {
@@ -476,7 +483,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
 
   async function handleExport(format: ExportFormat) {
     try {
-      const blob = await exportDocument(documentId, format, appendSources)
+      const blob = await exportDocument(documentId, format, false)
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
@@ -490,6 +497,27 @@ export const DraftEditor = forwardRef(function DraftEditor(
       onError(error instanceof Error ? error.message : String(error))
     }
   }
+
+  useEffect(() => {
+    if (!exportOpen) return
+    function handlePointer(event: MouseEvent) {
+      if (
+        exportMenuRef.current &&
+        !exportMenuRef.current.contains(event.target as Node)
+      ) {
+        setExportOpen(false)
+      }
+    }
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') setExportOpen(false)
+    }
+    window.addEventListener('mousedown', handlePointer)
+    window.addEventListener('keydown', handleKey)
+    return () => {
+      window.removeEventListener('mousedown', handlePointer)
+      window.removeEventListener('keydown', handleKey)
+    }
+  }, [exportOpen])
 
   async function handleCopy() {
     if (!editor) return
@@ -993,35 +1021,35 @@ export const DraftEditor = forwardRef(function DraftEditor(
         <button type="button" className="link small" onClick={() => void handleCopy()}>
           {copied ? 'Copied' : 'Copy text'}
         </button>
-        <label className="toolbar-check small" title="Append a list of sources">
-          <input
-            type="checkbox"
-            checked={appendSources}
-            onChange={(event) => setAppendSources(event.target.checked)}
-          />
-          sources
-        </label>
-        <button
-          type="button"
-          className="link small"
-          onClick={() => void handleExport('markdown')}
-        >
-          .md
-        </button>
-        <button
-          type="button"
-          className="link small"
-          onClick={() => void handleExport('docx')}
-        >
-          .docx
-        </button>
-        <button
-          type="button"
-          className="link small"
-          onClick={() => void handleExport('pdf')}
-        >
-          .pdf
-        </button>
+        <div className="export-menu-wrap" ref={exportMenuRef}>
+          <button
+            type="button"
+            className="toolbar-button export-toggle"
+            aria-haspopup="menu"
+            aria-expanded={exportOpen}
+            onClick={() => setExportOpen((open) => !open)}
+          >
+            Export <span aria-hidden="true">▾</span>
+          </button>
+          {exportOpen ? (
+            <div className="export-menu" role="menu" aria-label="Export format">
+              {EXPORT_OPTIONS.map((option) => (
+                <button
+                  key={option.format}
+                  type="button"
+                  role="menuitem"
+                  className="export-menu-item"
+                  onClick={() => {
+                    setExportOpen(false)
+                    void handleExport(option.format)
+                  }}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <div className="editor-body">

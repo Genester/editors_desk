@@ -632,7 +632,7 @@ describe('DraftEditor', () => {
             content: [
               {
                 type: 'text',
-                text: 'Drafted with Editors Desk: 0% of words match your notes or edits; the rest were AI-generated.',
+                text: "Drafted with Editors' Desk: 0% of words match your notes or edits; the rest were AI-generated.",
               },
             ],
           },
@@ -673,7 +673,7 @@ describe('DraftEditor', () => {
             content: [
               {
                 type: 'text',
-                text: 'Drafted with Editors Desk: 50% of words match your notes or edits; the rest were AI-generated.',
+                text: "Drafted with Editors' Desk: 50% of words match your notes or edits; the rest were AI-generated.",
               },
             ],
           },
@@ -698,7 +698,7 @@ describe('DraftEditor', () => {
 
     await waitFor(() =>
       expect(document.querySelector('.ProseMirror')).toHaveTextContent(
-        'Drafted with Editors Desk: 0%',
+        "Drafted with Editors' Desk: 0%",
       ),
     )
 
@@ -709,7 +709,7 @@ describe('DraftEditor', () => {
     await waitFor(
       () =>
         expect(document.querySelector('.ProseMirror')).toHaveTextContent(
-          'Drafted with Editors Desk: 50%',
+          "Drafted with Editors' Desk: 50%",
         ),
       { timeout: 3000 },
     )

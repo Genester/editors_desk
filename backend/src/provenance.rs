@@ -116,7 +116,7 @@ pub fn human_word_percent(blocks: &[(&str, &str)], sources: &[SourceIndex]) -> u
 pub fn attribution_footer(percent: u32) -> String {
     let percent = percent.min(100);
     format!(
-        "Drafted with Editors Desk: {percent}% of words match your notes or edits; the rest were AI-generated."
+        "Drafted with Editors' Desk: {percent}% of words match your notes or edits; the rest were AI-generated."
     )
 }
 
@@ -331,7 +331,7 @@ mod tests {
     #[test]
     fn builds_attribution_footer_line() {
         let line = attribution_footer(72);
-        assert!(line.contains("Editors Desk"));
+        assert!(line.contains("Editors' Desk"));
         assert!(line.contains("72%"));
         assert!(line.contains("AI-generated"));
     }

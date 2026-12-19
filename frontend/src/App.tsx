@@ -149,7 +149,7 @@ function App() {
           <div className="brand">
             <LogoMark className="brand-logo" />
             <div className="brand-copy">
-              <h1>Editors Desk</h1>
+              <h1>Editors' Desk</h1>
               <p>Notes in. Voice intact. Sources traceable.</p>
             </div>
           </div>

@@ -37,7 +37,7 @@ async function createDocument(
 test('loads the app and reports backend health', async ({ page }) => {
   await page.goto('/')
 
-  await expect(page.getByRole('heading', { name: 'Editors Desk' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: "Editors' Desk" })).toBeVisible()
   await expect(page.getByText(/backend ok/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'New document' })).toBeVisible()
 })
@@ -74,26 +74,26 @@ test('upload, insert source, autosave, reload, and export', async ({ page, reque
   await expect(editor).toContainText(firstParagraph)
   await expect(editor.locator('[data-sources="1"]')).toHaveCount(2)
 
-  // Markdown export with the sources appendix.
-  await page.getByRole('checkbox', { name: 'sources' }).check()
+  // Export from the format menu.
+  await page.getByRole('button', { name: 'Export' }).click()
   const markdownDownload = page.waitForEvent('download')
-  await page.getByRole('button', { name: '.md', exact: true }).click()
+  await page.getByRole('menuitem', { name: /Markdown/ }).click()
   const markdown = await markdownDownload
   expect(markdown.suggestedFilename()).toBe(`${title}.md`)
   const markdownBody = readFileSync((await markdown.path())!, 'utf8')
   expect(markdownBody).toContain(firstParagraph)
-  expect(markdownBody).toContain('## Sources')
-  expect(markdownBody).toContain('notes.txt')
 
   // DOCX and PDF are generated server-side; check their magic bytes.
+  await page.getByRole('button', { name: 'Export' }).click()
   const docxDownload = page.waitForEvent('download')
-  await page.getByRole('button', { name: '.docx', exact: true }).click()
+  await page.getByRole('menuitem', { name: /Word/ }).click()
   const docx = await docxDownload
   expect(docx.suggestedFilename()).toBe(`${title}.docx`)
   expect(readFileSync((await docx.path())!).subarray(0, 2).toString()).toBe('PK')
 
+  await page.getByRole('button', { name: 'Export' }).click()
   const pdfDownload = page.waitForEvent('download')
-  await page.getByRole('button', { name: '.pdf', exact: true }).click()
+  await page.getByRole('menuitem', { name: /PDF/ }).click()
   const pdf = await pdfDownload
   expect(pdf.suggestedFilename()).toBe(`${title}.pdf`)
   expect(readFileSync((await pdf.path())!).subarray(0, 4).toString()).toBe('%PDF')
@@ -102,16 +102,16 @@ test('upload, insert source, autosave, reload, and export', async ({ page, reque
 test('left sidebar collapses and sources live in a right sidebar', async ({ page, request }) => {
   await page.goto('/')
 
-  await expect(page.getByRole('heading', { name: 'Editors Desk' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: "Editors' Desk" })).toBeVisible()
   await page.getByRole('button', { name: 'Collapse sidebar' }).click()
   await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Editors Desk' })).toBeHidden()
+  await expect(page.getByRole('heading', { name: "Editors' Desk" })).toBeHidden()
 
   // The collapsed state survives a reload.
   await page.reload()
   await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
   await page.getByRole('button', { name: 'Expand sidebar' }).click()
-  await expect(page.getByRole('heading', { name: 'Editors Desk' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: "Editors' Desk" })).toBeVisible()
 
   await createDocument(page, request, `E2E Layout ${Date.now()}`)
 

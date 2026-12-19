@@ -623,7 +623,7 @@ async fn ai_organize_generate_rewrite_and_snapshot_restore() {
     let footer_text = footer["content"]["content"][0]["text"]
         .as_str()
         .expect("footer text");
-    assert!(footer_text.contains("Editors Desk"));
+    assert!(footer_text.contains("Editors' Desk"));
     assert!(footer_text.contains('%'));
     assert_eq!(generated["snapshot_id"], Value::Null);
     assert!(
@@ -747,7 +747,7 @@ async fn draft_refreshes_attribution_footer_percentage() {
                         "sources": [],
                         "attributionFooter": true
                     },
-                    "content": [{ "type": "text", "text": "Drafted with Editors Desk: 0%" }]
+                    "content": [{ "type": "text", "text": "Drafted with Editors' Desk: 0%" }]
                 },
                 "origin": "ai",
                 "sources": [],

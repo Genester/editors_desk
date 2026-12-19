@@ -12,6 +12,7 @@ import {
   type Health,
 } from './api'
 import { DocumentView } from './components/DocumentView'
+import { LogoMark } from './components/Logo'
 import { SettingsDialog } from './components/SettingsDialog'
 
 const SIDEBAR_STORAGE_KEY = 'editors-desk-sidebar-collapsed'
@@ -146,8 +147,11 @@ function App() {
       <aside className={`sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
         <div className="sidebar-header">
           <div className="brand">
-            <h1>Editors Desk</h1>
-            <p>Notes in. Voice intact. Sources traceable.</p>
+            <LogoMark className="brand-logo" />
+            <div className="brand-copy">
+              <h1>Editors Desk</h1>
+              <p>Notes in. Voice intact. Sources traceable.</p>
+            </div>
           </div>
           <button
             type="button"

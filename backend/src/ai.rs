@@ -720,6 +720,16 @@ fn parse_inline(
                         unknown.push(seq_no);
                     }
                 }
+                let next = after.chars().next();
+                if next.is_none_or(|character| {
+                    character.is_whitespace()
+                        || matches!(
+                            character,
+                            '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '}'
+                        )
+                }) {
+                    trim_trailing_whitespace(&mut nodes, &mut plain);
+                }
                 index += close + 2;
                 continue;
             }
@@ -756,6 +766,25 @@ fn push_plain(nodes: &mut Vec<Value>, plain: &mut String) {
     }
     nodes.push(json!({ "type": "text", "text": plain.clone() }));
     plain.clear();
+}
+
+fn trim_trailing_whitespace(nodes: &mut [Value], plain: &mut String) {
+    let trimmed = plain
+        .trim_end_matches(|character| character == ' ' || character == '\t')
+        .len();
+    plain.truncate(trimmed);
+    if !plain.is_empty() {
+        return;
+    }
+    if let Some(node) = nodes.last_mut()
+        && node["type"] == "text"
+        && let Some(text) = node["text"].as_str()
+    {
+        let trimmed = text
+            .trim_end_matches(|character| character == ' ' || character == '\t')
+            .to_string();
+        node["text"] = json!(trimmed);
+    }
 }
 
 fn attribution_footer_block() -> DraftBlockInput {
@@ -862,6 +891,35 @@ mod tests {
         assert_eq!(unknown, vec![9]);
         assert_eq!(blocks.len(), 1);
         assert!(blocks[0].sources.is_empty());
+    }
+
+    #[test]
+    fn citations_do_not_leave_spaces_before_punctuation() {
+        let (blocks, unknown) = markdown_to_blocks(
+            "First sentence [1]. Second claim [2], and **third** [1]!",
+            &valid(),
+        );
+        assert!(unknown.is_empty());
+        let text: String = blocks[0].content["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|node| node["text"].as_str())
+            .collect();
+        assert_eq!(text, "First sentence. Second claim, and third!");
+        assert_eq!(blocks[0].sources, vec![1, 2]);
+    }
+
+    #[test]
+    fn citations_keep_word_spacing_mid_sentence() {
+        let (blocks, _) = markdown_to_blocks("A claim [1] is true.", &valid());
+        let text: String = blocks[0].content["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|node| node["text"].as_str())
+            .collect();
+        assert_eq!(text, "A claim is true.");
     }
 
     #[test]

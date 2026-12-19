@@ -1,6 +1,6 @@
 use printpdf::{
-    BuiltinFont, Color, Mm, Op, PdfDocument, PdfFontHandle, PdfPage, PdfSaveOptions, Point, Pt,
-    Rgb, TextItem,
+    BuiltinFont, Color, Mm, Op, PdfDocument, PdfFontHandle, PdfPage, PdfSaveOptions, Pt, Rgb,
+    TextItem, TextMatrix,
 };
 use serde_json::Value;
 
@@ -85,8 +85,8 @@ pub fn to_pdf(
             font: PdfFontHandle::Builtin(font),
             size: Pt(line.size),
         });
-        ops.push(Op::SetTextCursor {
-            pos: Point::new(Mm(MARGIN + line.indent), Mm(y)),
+        ops.push(Op::SetTextMatrix {
+            matrix: TextMatrix::Translate(Mm(MARGIN + line.indent).into(), Mm(y).into()),
         });
         ops.push(Op::ShowText {
             items: vec![TextItem::Text(sanitize(&line.text))],
@@ -306,5 +306,10 @@ mod tests {
         let bytes = to_pdf("Test", &blocks, &[(1, "notes.txt".to_string())]).unwrap();
         assert!(bytes.starts_with(b"%PDF"));
         assert!(bytes.len() > 500);
+
+        let text = pdf_extract::extract_text_from_mem(&bytes).unwrap();
+        assert!(text.contains("Title"));
+        assert!(text.contains("Hello world."));
+        assert!(text.contains("[1] notes.txt"));
     }
 }

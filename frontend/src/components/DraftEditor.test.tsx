@@ -101,6 +101,42 @@ describe('DraftEditor', () => {
     expect(onError).not.toHaveBeenCalled()
   })
 
+  it('joins OCR line breaks without adding spaces before punctuation', async () => {
+    const ref = createRef<DraftEditorHandle>()
+    render(
+      <DraftEditor
+        ref={ref}
+        documentId="doc-1"
+        title="Draft"
+        sources={[source]}
+        onRevealSource={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+
+    await waitFor(() =>
+      expect(document.querySelector('.ProseMirror')).toBeInTheDocument(),
+    )
+    await waitFor(() => expect(getDraft).toHaveBeenCalledOnce())
+
+    act(() => {
+      ref.current?.insertSource(
+        1,
+        'First sentence\n.\nSecond sentence .\n\nThird paragraph!',
+      )
+    })
+
+    await waitFor(() => {
+      const paragraphs = Array.from(
+        document.querySelectorAll('.ProseMirror p'),
+      ).map((element) => element.textContent)
+      expect(paragraphs).toEqual([
+        'First sentence. Second sentence.',
+        'Third paragraph!',
+      ])
+    })
+  })
+
   it('organizes notes and generates a draft from the outline', async () => {
     vi.mocked(organizeSources).mockResolvedValue({
       sections: [

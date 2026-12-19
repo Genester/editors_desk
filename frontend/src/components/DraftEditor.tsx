@@ -368,10 +368,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
     () => ({
       insertSource(seqNo: number, text: string) {
         if (!editor) return
-        const paragraphs = text
-          .split(/\n{2,}/)
-          .map((part) => part.trim())
-          .filter(Boolean)
+        const paragraphs = sourceParagraphs(text)
 
         const nodes = paragraphs.map((part) => ({
           type: 'paragraph',
@@ -381,9 +378,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
             sourceMatches: [],
             provenanceLocked: true,
           },
-          content: part
-            ? [{ type: 'text', text: part.replace(/\s*\n\s*/g, ' ') }]
-            : [],
+          content: part ? [{ type: 'text', text: part }] : [],
         }))
 
         editor
@@ -1179,6 +1174,23 @@ function ToolbarButton({
 function countWords(text: string): number {
   const trimmed = text.trim()
   return trimmed ? trimmed.split(/\s+/).length : 0
+}
+
+function sourceParagraphs(text: string): string[] {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split(/\n{2,}/)
+    .map((part) =>
+      part
+        .trim()
+        .replace(/\s*\n\s*/g, (match, offset: number, whole: string) => {
+          const next = whole.charAt(offset + match.length)
+          return /^[.,;:!?)\]}%]/.test(next) ? '' : ' '
+        })
+        .replace(/[ \t]+([.,;:!?])/g, '$1')
+        .trim(),
+    )
+    .filter(Boolean)
 }
 
 function readOutline(editor: Editor): OutlineItem[] {

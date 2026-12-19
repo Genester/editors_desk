@@ -118,7 +118,8 @@ pub async fn ocr(config: &VisionConfig, image_bytes: &[u8]) -> Result<String> {
         }
     ]);
 
-    post_chat(config, messages, 4096).await
+    let text = post_chat(config, messages, 4096).await?;
+    Ok(crate::extract::normalize_ocr(&text))
 }
 
 pub async fn transcribe_remote(

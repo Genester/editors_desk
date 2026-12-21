@@ -18,7 +18,7 @@
     "@tiptap/extension-link": "^2",
     "@tiptap/extension-placeholder": "^2",
     "@tiptap/pm": "^2",
-    "@tiptap/react": "^2",
+    "@tiptap/react": "^3",
     "@tiptap/starter-kit": "^2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

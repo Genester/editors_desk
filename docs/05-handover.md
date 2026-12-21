@@ -1,6 +1,6 @@
 # Editors Desk — Handover (2026-12-15)
 
-**Repository:** <https://github.com/Genester/editors_desk> (private)
+**Repository:** <https://github.com/Genester/editors_desk> (public)
 **Branch:** `main` · **Latest feature commit:** `b43ee7f`
 **Status:** v1 feature set implemented (Phases 0–5); Docker, Playwright, and
 Whisper-in-Docker verified on arm64; CI workflow added and first GitHub run
@@ -221,8 +221,8 @@ Makefile                dev/check/test/e2e/package/backup/restore/docker
 - No auth/CSRF because the app assumes loopback; CORS is a fixed allowlist.
 - No security headers (CSP, HSTS, etc.) on the embedded UI.
 - Secrets live in a `0600` JSON file; no OS keyring or encryption at rest.
-- No `LICENSE`, privacy policy, terms, or third-party notices (Whisper model,
-  fonts, crates).
+- AGPL-3.0 `LICENSE` added; still no privacy policy, terms, or third-party
+  notices (Whisper model, fonts, crates).
 - No data export/delete-all UI beyond deleting documents; no retention policy.
 - Logs may include upstream provider error bodies (content redaction is partial).
 
@@ -239,11 +239,12 @@ Makefile                dev/check/test/e2e/package/backup/restore/docker
 - No migration up/down or corrupted-DB tests; migrations are forward-only.
 - No concurrency tests for autosave/snapshot races.
 - No Windows/macOS testing; CI is Ubuntu-only.
-- CI does not yet run security/dependency scans or a release/publish workflow.
-  Branch protection/rulesets are unavailable on this private repo without GitHub
-  Pro (both APIs return 403); decided on 2026-12-15 to defer enforcement and
-  keep CI-only. All PRs run the four PR-eligible checks; docs-only pushes to
-  `main` skip CI via `paths-ignore`.
+- Repo is now public and hardened: `main` requires pull requests, up-to-date
+  branches, and the Backend/Frontend/Playwright/Docker checks (admins enforced);
+  tags are protected against deletion/force updates. Secret scanning + push
+  protection, Dependabot alerts/security updates/version updates (Cargo, Bun,
+  GitHub Actions, Docker), and CodeQL (Rust + JavaScript/TypeScript) are
+  enabled. No release/publish workflow yet.
 - Frontend coverage is thin (17 tests); much of DocumentView/Settings UI is only
   type-checked. Browser coverage is 3 smoke tests, not a full regression suite.
 - Docker image verified manually on arm64 and built in CI (amd64); amd64 runtime
@@ -311,15 +312,16 @@ Makefile                dev/check/test/e2e/package/backup/restore/docker
 2. ~~**Add CI**: GitHub Actions for `make check`, `make test`, clippy/fmt, frontend
    build, Docker build, and Playwright (issue #1)~~ **Done** in
    `.github/workflows/ci.yml` (Docker/Whisper built in CI; first GitHub run
-   green). Remaining: branch protection (blocked by private-repo Free plan;
-   requires GitHub Pro or making the repo public), dependency/security scans,
-   release workflow.
+   green). ~~Branch protection, dependency/security scans, secret scanning, and
+   Dependabot~~ **Done** after making the repo public. Remaining: release
+   workflow.
 3. ~~Playwright smoke suite (issue #1)~~ **Done** — 3 tests, `make e2e`. Still to
    do: wire into CI and extend with settings/consent and mocked OCR/ASR.
 4. **Real-provider validation** with one cloud vision/chat key and one local
    Whisper base.en run; record quality/cost notes.
 5. **Pilot runbook**: install paths, backup/restore, provider consent text,
-   known limitations, feedback form; add `LICENSE` + third-party notices.
+   known limitations, feedback form; ~~add `LICENSE`~~ **Done** (AGPL-3.0);
+   still add third-party notices.
 6. **Accessibility audit** (keyboard-only pass, contrast, focus trap/restore).
 
 ### P1 — Close high-value functional gaps
@@ -356,10 +358,9 @@ Makefile                dev/check/test/e2e/package/backup/restore/docker
   the linker is OOM-killed.
 - Data dir: `~/.local/share/editors-desk` (SQLite + originals + `secrets.json`).
   In Docker it is the `editors-desk_editors_data` volume mounted at `/data`.
-- GitHub repo is private on a Free plan: branch protection and rulesets APIs
-  return 403 ("Upgrade to GitHub Pro or make this repository public"). CI is the
-  current enforcement mechanism; reapply protection if the repo is made public
-  or upgraded.
+- GitHub repo is public: `main` requires pull requests and the four PR-eligible
+  CI checks (strict/up-to-date branches, admins enforced); tags are protected;
+  secret scanning, push protection, Dependabot, and CodeQL are enabled.
 - Useful commands:
 
 ```sh
@@ -381,7 +382,7 @@ make backup              # tar of the data directory
 4. Should exports include inline source markers by default?
 5. Do we need auth before any non-loopback deployment, or is pilot single-user?
 6. What is the acceptable AI cost per document, and do we need estimates/limits?
-7. Is the project open source? Which license?
+7. ~~Is the project open source? Which license?~~ **Resolved: public repo, AGPL-3.0.**
 8. Which is more urgent: collaboration/tenancy or publishing integrations?
 
 ## 9. Quick resume checklist

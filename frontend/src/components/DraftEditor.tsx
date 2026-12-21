@@ -334,7 +334,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
         if (cancelled) return
         const content = draftToContent(draft)
 
-        editor.commands.setContent(content, false)
+        editor.commands.setContent(content, { emitUpdate: false })
         loadedRef.current = true
         setWordCount(countWords(editor.getText()))
         setSelection(readSelection(editor))
@@ -552,7 +552,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
     if (!editor) return
     const content = draftToContent(draft)
 
-    editor.commands.setContent(content, false)
+    editor.commands.setContent(content, { emitUpdate: false })
     setWordCount(countWords(editor.getText()))
     setSelection(readSelection(editor))
     onOutlineChangeRef.current?.(readOutline(editor))

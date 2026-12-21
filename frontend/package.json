@@ -15,11 +15,11 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@tiptap/extension-link": "^2",
-    "@tiptap/extension-placeholder": "^2",
-    "@tiptap/pm": "^2",
-    "@tiptap/react": "^2",
-    "@tiptap/starter-kit": "^2",
+    "@tiptap/extension-link": "^3",
+    "@tiptap/extension-placeholder": "^3",
+    "@tiptap/pm": "^3",
+    "@tiptap/react": "^3",
+    "@tiptap/starter-kit": "^3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

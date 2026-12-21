@@ -3,13 +3,12 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
-use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::DecoderOptions;
+use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::errors::Error as SymphoniaError;
-use symphonia::core::formats::FormatOptions;
+use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::{FormatOptions, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
-use symphonia::core::probe::Hint;
 
 use crate::{
     extract::{Extracted, ExtractedSegment},
@@ -158,23 +157,28 @@ fn decode_to_wav(input: &Path, output: &Path, max_seconds: u32) -> Result<()> {
         hint.with_extension(extension);
     }
 
-    let probed = symphonia::default::get_probe().format(
+    let mut format = symphonia::default::get_probe().probe(
         &hint,
         source,
-        &FormatOptions::default(),
-        &MetadataOptions::default(),
+        FormatOptions::default(),
+        MetadataOptions::default(),
     )?;
-    let mut format = probed.format;
 
     let (track_id, codec_params) = {
         let track = format
-            .default_track()
-            .context("audio file has no default track")?;
-        (track.id, track.codec_params.clone())
+            .default_track(TrackType::Audio)
+            .context("audio file has no default audio track")?;
+        let codec_params = track
+            .codec_params
+            .as_ref()
+            .and_then(|params| params.audio())
+            .context("audio track has no audio codec parameters")?
+            .clone();
+        (track.id, codec_params)
     };
 
-    let mut decoder =
-        symphonia::default::get_codecs().make(&codec_params, &DecoderOptions::default())?;
+    let mut decoder = symphonia::default::get_codecs()
+        .make_audio_decoder(&codec_params, &AudioDecoderOptions::default())?;
 
     let spec = hound::WavSpec {
         channels: 1,
@@ -189,7 +193,8 @@ fn decode_to_wav(input: &Path, output: &Path, max_seconds: u32) -> Result<()> {
 
     loop {
         let packet = match format.next_packet() {
-            Ok(packet) => packet,
+            Ok(Some(packet)) => packet,
+            Ok(None) => break,
             Err(SymphoniaError::IoError(error))
                 if error.kind() == std::io::ErrorKind::UnexpectedEof =>
             {
@@ -199,22 +204,24 @@ fn decode_to_wav(input: &Path, output: &Path, max_seconds: u32) -> Result<()> {
             Err(error) => return Err(error.into()),
         };
 
-        if packet.track_id() != track_id {
+        if packet.track_id != track_id {
             continue;
         }
 
         let decoded = decoder.decode(&packet)?;
-        let decoded_spec = *decoded.spec();
-        let channels = decoded_spec.channels.count();
+        let rate = decoded.spec().rate();
+        let channels = decoded.spec().channels().count();
+        if channels == 0 {
+            bail!("decoded audio has no channels");
+        }
 
         if writer.is_none() {
             writer = Some(hound::WavWriter::create(output, spec)?);
-            resampler = Some(LinearResampler::new(decoded_spec.rate, TARGET_RATE));
+            resampler = Some(LinearResampler::new(rate, TARGET_RATE));
         }
 
-        let mut sample_buffer = SampleBuffer::<f32>::new(decoded.capacity() as u64, decoded_spec);
-        sample_buffer.copy_interleaved_ref(decoded);
-        let samples = sample_buffer.samples();
+        let mut samples = vec![0.0f32; decoded.samples_interleaved()];
+        decoded.copy_to_slice_interleaved(&mut samples);
 
         let frames = samples.len() / channels;
         let mut mono = Vec::with_capacity(frames);

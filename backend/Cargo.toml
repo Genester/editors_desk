@@ -17,7 +17,7 @@ infer = "0.22.0"
 lopdf = "0.48.0"
 mime_guess = "2.0.5"
 pdf-extract = "0.12.1"
-printpdf = { version = "0.13.2", default-features = false }
+printpdf = { version = "0.14.0", default-features = false }
 quick-xml = "0.42.0"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }
 rust-embed = { version = "8.14.0", features = ["mime-guess"], optional = true }

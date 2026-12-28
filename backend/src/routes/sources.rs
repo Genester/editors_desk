@@ -116,8 +116,14 @@ pub async fn file(
     let source = fetch_source(&state, &id).await?;
     let bytes = state.storage.read(&source.storage_path).await?;
 
-    let content_type: HeaderValue = source
-        .mime
+    // Sniffed types are not trusted for text: HTML inside a .txt must not run.
+    let mime = match SourceKind::from_storage_str(&source.kind) {
+        Some(kind @ (SourceKind::Text | SourceKind::Markdown)) => {
+            format!("{}; charset=utf-8", kind.default_mime())
+        }
+        _ => source.mime,
+    };
+    let content_type: HeaderValue = mime
         .parse()
         .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
     let safe_name = source.original_name.replace(['"', '\r', '\n'], "_");
@@ -129,6 +135,10 @@ pub async fn file(
         [
             (header::CONTENT_TYPE, content_type),
             (header::CONTENT_DISPOSITION, disposition),
+            (
+                header::X_CONTENT_TYPE_OPTIONS,
+                HeaderValue::from_static("nosniff"),
+            ),
         ],
         bytes,
     ))
@@ -281,17 +291,22 @@ async fn insert_source(
     bytes: &[u8],
 ) -> Result<Source, AppError> {
     let sha256 = hex::encode(Sha256::digest(bytes));
-    let mime = infer::get(bytes)
-        .map(|value| value.mime_type().to_string())
-        .unwrap_or_else(|| kind.default_mime().to_string());
+    let mime = match kind {
+        SourceKind::Text | SourceKind::Markdown => None,
+        _ => infer::get(bytes).map(|value| value.mime_type()),
+    }
+    .unwrap_or_else(|| kind.default_mime());
     let original_name: String = filename.chars().take(255).collect();
     let now = chrono::Utc::now().to_rfc3339();
 
     let mut tx = db::begin_write(&state.pool).await?;
 
     let seq_no: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(MAX(seq_no), 0) + 1 FROM sources WHERE document_id = ?1",
+        "UPDATE documents SET last_source_seq = last_source_seq + 1, updated_at = ?1
+         WHERE id = ?2
+         RETURNING last_source_seq",
     )
+    .bind(&now)
     .bind(document_id)
     .fetch_one(&mut *tx)
     .await?;
@@ -308,7 +323,7 @@ async fn insert_source(
     .bind(kind.as_str())
     .bind(&original_name)
     .bind(relative_path)
-    .bind(&mime)
+    .bind(mime)
     .bind(bytes.len() as i64)
     .bind(&sha256)
     .bind(&now)
@@ -325,12 +340,6 @@ async fn insert_source(
     .bind(&now)
     .execute(&mut *tx)
     .await?;
-
-    sqlx::query("UPDATE documents SET updated_at = ?1 WHERE id = ?2")
-        .bind(&now)
-        .bind(document_id)
-        .execute(&mut *tx)
-        .await?;
 
     tx.commit().await?;
 

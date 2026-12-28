@@ -171,6 +171,13 @@ fn extract_docx(path: &Path) -> Result<Extracted> {
                     .map_err(|error| anyhow::anyhow!("invalid DOCX text encoding: {error}"))?;
                 text.push_str(&value);
             }
+            // The reader reports `&amp;` and `&#8364;` apart from the text around them.
+            Ok(Event::GeneralRef(event)) if in_text => {
+                let entity = format!("&{};", &*event);
+                let value = quick_xml::escape::unescape(&entity)
+                    .map_err(|error| anyhow::anyhow!("invalid DOCX text encoding: {error}"))?;
+                text.push_str(&value);
+            }
             Ok(Event::Eof) => break,
             Err(error) => return Err(anyhow::anyhow!("invalid DOCX XML: {error}")),
             _ => {}
@@ -347,5 +354,84 @@ mod tests {
         let extracted = extract(SourceKind::Docx, &path, 300).unwrap();
         assert_eq!(extracted.text, "Hello\nWorld");
         assert_eq!(extracted.method, "docx");
+    }
+
+    fn docx_text(body: &str) -> Result<Extracted> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("notes.docx");
+        let mut archive = zip::ZipWriter::new(File::create(&path).unwrap());
+        archive
+            .start_file(
+                "word/document.xml",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+        write!(archive, "<w:document><w:body>{body}</w:body></w:document>").unwrap();
+        archive.finish().unwrap();
+        extract(SourceKind::Docx, &path, 300)
+    }
+
+    #[test]
+    fn docx_extraction_keeps_special_characters_tabs_and_breaks() {
+        let extracted = docx_text(
+            "<w:p><w:r><w:t>R&amp;D &lt;5 &#8364; caf&#xE9;</w:t></w:r></w:p>\
+             <w:p><w:r><w:t>a</w:t><w:tab/><w:t>b</w:t><w:br/><w:t>c</w:t></w:r></w:p>",
+        )
+        .unwrap();
+        assert_eq!(extracted.text, "R&D <5 € café\na\tb\nc");
+    }
+
+    #[test]
+    fn docx_without_text_or_valid_contents_is_rejected() {
+        assert!(docx_text("<w:p></w:p>").is_err());
+        assert!(docx_text("<w:p><w:r></w:p>").is_err());
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fake.docx");
+        std::fs::write(&path, "PK but not an archive").unwrap();
+        assert!(extract(SourceKind::Docx, &path, 300).is_err());
+    }
+
+    fn pdf_file(blocks: &[serde_json::Value]) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("notes.pdf");
+        std::fs::write(
+            &path,
+            crate::pdf_export::to_pdf("Test", blocks, &[]).unwrap(),
+        )
+        .unwrap();
+        (dir, path)
+    }
+
+    #[test]
+    fn pdf_extraction_reads_text_and_enforces_the_page_limit() {
+        let blocks: Vec<_> = (0..120)
+            .map(|index| {
+                serde_json::json!({
+                    "type": "paragraph",
+                    "content": [{ "type": "text", "text": format!("Paragraph {index}.") }]
+                })
+            })
+            .collect();
+        let (_dir, path) = pdf_file(&blocks);
+
+        let extracted = extract(SourceKind::Pdf, &path, 300).unwrap();
+        assert_eq!(extracted.method, "pdf");
+        assert!(extracted.page_count.unwrap() > 1);
+        assert!(extracted.text.contains("Paragraph 0."));
+        assert!(extracted.text.contains("Paragraph 119."));
+
+        let error = extract(SourceKind::Pdf, &path, 1).err().unwrap();
+        assert!(error.to_string().contains("limit is 1"), "{error}");
+    }
+
+    #[test]
+    fn pdf_without_text_or_valid_contents_is_rejected() {
+        let (_dir, path) = pdf_file(&[]);
+        let error = extract(SourceKind::Pdf, &path, 300).err().unwrap();
+        assert!(error.to_string().contains("need OCR"), "{error}");
+
+        std::fs::write(&path, "%PDF-1.7 truncated").unwrap();
+        assert!(extract(SourceKind::Pdf, &path, 300).is_err());
     }
 }

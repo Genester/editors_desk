@@ -2,98 +2,97 @@ use serde_json::Value;
 
 /// Render a list of top-level ProseMirror/Tiptap nodes as Markdown.
 pub fn to_markdown(blocks: &[Value]) -> String {
-    let parts: Vec<String> = blocks
-        .iter()
-        .map(|block| render_block(block, ""))
-        .filter(|part| !part.trim().is_empty())
-        .collect();
-
-    let mut output = parts.join("\n");
-    output = output.trim_end().to_string();
+    let mut output = render_blocks(blocks).trim_end().to_string();
     output.push('\n');
     output
 }
 
-fn render_block(node: &Value, indent: &str) -> String {
-    let block_type = node["type"].as_str().unwrap_or_default();
+/// Render blocks separated by blank lines, leaving out empty ones.
+fn render_blocks(blocks: &[Value]) -> String {
+    blocks
+        .iter()
+        .map(render_block)
+        .filter(|part| !part.trim().is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
 
-    match block_type {
-        "paragraph" => format!("{indent}{}\n", render_inline_children(node)),
+fn render_block(node: &Value) -> String {
+    match node["type"].as_str().unwrap_or_default() {
         "heading" => {
             let level = node["attrs"]["level"].as_u64().unwrap_or(1).clamp(1, 6) as usize;
-            format!(
-                "{indent}{} {}\n",
-                "#".repeat(level),
-                render_inline_children(node)
-            )
+            format!("{} {}", "#".repeat(level), render_inline_children(node))
         }
-        "bulletList" => render_list(node, indent, false),
-        "orderedList" => render_list(node, indent, true),
-        "blockquote" => {
-            let inner = render_blocks(node["content"].as_array(), indent);
-            inner
-                .lines()
-                .map(|line| format!("{indent}> {line}\n"))
-                .collect()
-        }
+        "bulletList" => render_list(node, false),
+        "orderedList" => render_list(node, true),
+        "blockquote" => prefix_lines(&render_blocks(children(node)), "> ", "> "),
         "codeBlock" => {
             let text = plain_text(node);
-            format!("{indent}```\n{text}\n{indent}```\n")
+            // The fence must be longer than any run of backticks in the code.
+            let longest = text
+                .split(|character| character != '`')
+                .map(str::len)
+                .max()
+                .unwrap_or(0);
+            let fence = "`".repeat(3.max(longest + 1));
+            format!("{fence}\n{text}\n{fence}")
         }
-        "horizontalRule" => format!("{indent}---\n"),
-        "listItem" => render_blocks(node["content"].as_array(), indent),
-        _ => {
-            let text = render_inline_children(node);
-            if text.trim().is_empty() {
-                String::new()
-            } else {
-                format!("{indent}{text}\n")
-            }
-        }
+        "horizontalRule" => "---".to_string(),
+        _ => render_inline_children(node),
     }
 }
 
-fn render_list(node: &Value, indent: &str, ordered: bool) -> String {
-    let Some(items) = node["content"].as_array() else {
-        return String::new();
-    };
+fn render_list(node: &Value, ordered: bool) -> String {
+    let start = node["attrs"]["start"].as_u64().unwrap_or(1);
+    let mut output = Vec::new();
 
-    let child_indent = format!("{indent}  ");
-    let mut output = String::new();
-
-    for (index, item) in items.iter().enumerate() {
+    for (number, item) in (start..).zip(children(node)) {
         let marker = if ordered {
-            format!("{}. ", index + 1)
+            format!("{number}. ")
         } else {
             "- ".to_string()
         };
 
-        let inner = render_blocks(item["content"].as_array(), &child_indent);
-        let inner = inner.trim_end();
-
-        let mut lines = inner.lines();
-        if let Some(first) = lines.next() {
-            let first = first.strip_prefix(&child_indent).unwrap_or(first);
-            output.push_str(&format!("{indent}{marker}{first}\n"));
-            for line in lines {
-                output.push_str(line);
-                output.push('\n');
+        // "Text" followed by a nested list reads as one item without a blank line.
+        let inner = match children(item) {
+            [first, list]
+                if first["type"] == "paragraph"
+                    && matches!(list["type"].as_str(), Some("bulletList" | "orderedList"))
+                    && list["attrs"]["start"].as_u64().unwrap_or(1) == 1 =>
+            {
+                format!("{}\n{}", render_block(first), render_block(list))
             }
+            blocks => render_blocks(blocks),
+        };
+
+        if !inner.trim().is_empty() {
+            let indent = " ".repeat(marker.len());
+            output.push(prefix_lines(inner.trim_end(), &marker, &indent));
         }
     }
 
-    output
+    output.join("\n")
 }
 
-fn render_blocks(blocks: Option<&Vec<Value>>, indent: &str) -> String {
-    blocks
-        .map(|blocks| {
-            blocks
-                .iter()
-                .map(|block| render_block(block, indent))
-                .collect::<String>()
+/// Put `first` before the first line and `rest` before the others, without
+/// leaving trailing spaces on blank lines.
+fn prefix_lines(text: &str, first: &str, rest: &str) -> String {
+    text.split('\n')
+        .enumerate()
+        .map(|(index, line)| {
+            let prefix = if index == 0 { first } else { rest };
+            if line.is_empty() {
+                prefix.trim_end().to_string()
+            } else {
+                format!("{prefix}{line}")
+            }
         })
-        .unwrap_or_default()
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn children(node: &Value) -> &[Value] {
+    node["content"].as_array().map_or(&[], Vec::as_slice)
 }
 
 fn render_inline_children(node: &Value) -> String {
@@ -194,5 +193,75 @@ mod tests {
             "content": [ { "type": "text", "text": "let x = 1;" } ]
         })];
         assert_eq!(to_markdown(&blocks), "```\nlet x = 1;\n```\n");
+    }
+
+    fn text(value: &str) -> Value {
+        json!({ "type": "text", "text": value })
+    }
+
+    fn paragraph(value: &str) -> Value {
+        json!({ "type": "paragraph", "content": [text(value)] })
+    }
+
+    #[test]
+    fn keeps_paragraphs_apart_inside_lists_and_quotes() {
+        let blocks = [
+            json!({ "type": "blockquote", "content": [paragraph("One"), paragraph("Two")] }),
+            json!({ "type": "orderedList", "content": [
+                { "type": "listItem", "content": [
+                    paragraph("First"),
+                    paragraph("continued"),
+                    { "type": "bulletList", "content": [
+                        { "type": "listItem", "content": [paragraph("Nested")] }
+                    ]}
+                ]}
+            ]}),
+        ];
+        assert_eq!(
+            to_markdown(&blocks),
+            "> One\n>\n> Two\n\n1. First\n\n   continued\n\n   - Nested\n"
+        );
+    }
+
+    #[test]
+    fn keeps_code_inside_its_block() {
+        let code = |value: &str| json!({ "type": "codeBlock", "content": [text(value)] });
+        assert_eq!(to_markdown(&[code("a\n```\nb")]), "````\na\n```\nb\n````\n");
+        let list = json!({ "type": "bulletList", "content": [
+            { "type": "listItem", "content": [paragraph("Run"), code("x\n  y")] }
+        ]});
+        assert_eq!(to_markdown(&[list]), "- Run\n\n  ```\n  x\n    y\n  ```\n");
+    }
+
+    #[test]
+    fn renders_inline_marks_breaks_and_rules() {
+        let marked =
+            |kind: &str| json!({ "type": "text", "text": kind, "marks": [{ "type": kind }] });
+        let blocks = [
+            json!({ "type": "paragraph", "content": [
+                marked("italic"), text(" "), marked("strike"), text(" "), marked("code"),
+                { "type": "hardBreak" },
+                { "type": "text", "text": "site", "marks": [
+                    { "type": "link", "attrs": { "href": "https://example.com" } }
+                ]}
+            ]}),
+            json!({ "type": "horizontalRule" }),
+        ];
+        assert_eq!(
+            to_markdown(&blocks),
+            "*italic* ~~strike~~ `code`  \n[site](https://example.com)\n\n---\n"
+        );
+    }
+
+    #[test]
+    fn keeps_nested_lists_attached_and_the_first_number() {
+        let item = |content: Value| json!({ "type": "listItem", "content": content });
+        let nested = json!({ "type": "bulletList", "content": [item(json!([paragraph("Sub")]))] });
+        let list = json!({
+            "type": "orderedList",
+            "attrs": { "start": 9 },
+            "content": [item(json!([paragraph("Nine"), nested])), item(json!([paragraph("Ten")]))]
+        });
+        assert_eq!(to_markdown(&[list]), "9. Nine\n   - Sub\n10. Ten\n");
     }
 }

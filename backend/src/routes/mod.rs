@@ -2,6 +2,7 @@ use axum::{
     Router,
     extract::DefaultBodyLimit,
     http::{HeaderValue, Method, header},
+    middleware,
     routing::{get, post, put},
 };
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
@@ -12,6 +13,7 @@ pub mod ai;
 pub mod documents;
 pub mod draft;
 pub mod export;
+mod guard;
 pub mod health;
 pub mod settings;
 pub mod sources;
@@ -99,6 +101,7 @@ pub fn router(state: AppState) -> Router {
     router
         .layer(DefaultBodyLimit::max(25 * 1024 * 1024))
         .layer(cors)
+        .layer(middleware::from_fn_with_state(state.clone(), guard::check))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

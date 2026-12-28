@@ -8,7 +8,13 @@ use serde_json::{Value, json};
 use sqlx::FromRow;
 use url::Url;
 
-use crate::{audio, db::LOCAL_TENANT_ID, error::AppError, providers, state::AppState};
+use crate::{
+    audio,
+    db::{self, LOCAL_TENANT_ID},
+    error::AppError,
+    providers,
+    state::AppState,
+};
 
 #[derive(FromRow)]
 struct ProfileRow {
@@ -69,7 +75,7 @@ pub async fn upsert_provider(
     let now = chrono::Utc::now().to_rfc3339();
     let id = existing.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
 
-    let mut tx = state.pool.begin().await?;
+    let mut tx = db::begin_write(&state.pool).await?;
 
     sqlx::query(
         "INSERT INTO provider_profiles (id, tenant_id, capability, base_url, model, created_at, updated_at)

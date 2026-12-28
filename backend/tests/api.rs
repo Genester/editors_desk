@@ -1072,3 +1072,156 @@ async fn rejects_non_audio_file_with_audio_extension() {
 
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn rejects_requests_from_other_websites() {
+    let (state, _dir) = setup().await;
+
+    let rebound = Request::builder()
+        .uri("/api/documents")
+        .header(header::HOST, "evil.example")
+        .body(Body::empty())
+        .unwrap();
+    let response = router(state.clone()).oneshot(rebound).await.unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+    let mut cross_site = json_request("POST", "/api/documents", json!({ "title": "x" }));
+    cross_site
+        .headers_mut()
+        .insert(header::HOST, "127.0.0.1:8080".parse().unwrap());
+    cross_site
+        .headers_mut()
+        .insert(header::ORIGIN, "https://evil.example".parse().unwrap());
+    let response = router(state.clone()).oneshot(cross_site).await.unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+    let documents = json(router(state).oneshot(get("/api/documents")).await.unwrap()).await;
+    assert_eq!(documents.as_array().unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn accepts_configured_host() {
+    let (state, _dir) =
+        setup_with(|config| config.allowed_hosts = vec!["desk.example.ts.net".to_string()]).await;
+    let request = Request::builder()
+        .uri("/api/documents")
+        .header(header::HOST, "desk.example.ts.net")
+        .header(header::ORIGIN, "https://desk.example.ts.net")
+        .body(Body::empty())
+        .unwrap();
+    let response = router(state).oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn concurrent_draft_saves_all_succeed() {
+    let (state, _dir) = setup().await;
+    let document = create_document(&state, "Concurrent").await;
+    let uri = format!("/api/documents/{document}/draft");
+
+    let saves: Vec<_> = (0..12)
+        .map(|version| {
+            let blocks: Vec<Value> = (0..40)
+                .map(|index| {
+                    json!({
+                        "id": format!("block-{index}"),
+                        "block_type": "paragraph",
+                        "origin": "new",
+                        "content": {
+                            "type": "paragraph",
+                            "content": [{ "type": "text", "text": format!("version {version}") }]
+                        }
+                    })
+                })
+                .collect();
+            let request = json_request("PUT", &uri, json!({ "blocks": blocks }));
+            tokio::spawn(router(state.clone()).oneshot(request))
+        })
+        .collect();
+
+    for save in saves {
+        assert_eq!(save.await.unwrap().unwrap().status(), StatusCode::OK);
+    }
+
+    let draft = json(router(state).oneshot(get(&uri)).await.unwrap()).await;
+    let blocks = draft["blocks"].as_array().unwrap();
+    assert_eq!(blocks.len(), 40);
+    assert!(
+        blocks
+            .iter()
+            .all(|block| block["content"]["content"] == blocks[0]["content"]["content"])
+    );
+}
+
+#[tokio::test]
+async fn truncated_ai_replies_are_not_passed_off_as_complete() {
+    let app = Router::new().route(
+        "/v1/chat/completions",
+        post(|Json(body): Json<Value>| async move {
+            // A 11,500 character block needs far more than the old 1,200 tokens.
+            let is_rewrite = body["messages"].to_string().contains("Mode: grammar");
+            assert!(!is_rewrite || body["max_tokens"].as_u64().unwrap() > 5_000);
+            Json(json!({ "choices": [{
+                "finish_reason": "length",
+                "message": { "content": "Only the first half [1]" }
+            }] }))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let (state, _dir) = setup().await;
+    let provider = json!({ "base_url": format!("http://{address}/v1"), "model": "test" });
+    router(state.clone())
+        .oneshot(json_request(
+            "PUT",
+            "/api/settings/providers/chat",
+            provider,
+        ))
+        .await
+        .unwrap();
+
+    let document = create_document(&state, "Truncated").await;
+    let text_block = "word ".repeat(2_300);
+    let blocks = json!({ "blocks": [{
+        "id": "block-1",
+        "block_type": "paragraph",
+        "origin": "new",
+        "content": { "type": "paragraph", "content": [{ "type": "text", "text": text_block }] }
+    }] });
+    router(state.clone())
+        .oneshot(json_request(
+            "PUT",
+            &format!("/api/documents/{document}/draft"),
+            blocks,
+        ))
+        .await
+        .unwrap();
+
+    let rewrite = router(state.clone())
+        .oneshot(json_request(
+            "POST",
+            &format!("/api/documents/{document}/ai/rewrite"),
+            json!({ "block_id": "block-1", "text": text_block, "mode": "grammar" }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(rewrite.status(), StatusCode::BAD_GATEWAY);
+    assert!(text(rewrite).await.contains("output limit"));
+
+    let source = json(upload(&state, &document, "a.txt", "text/plain", b"alpha").await).await;
+    wait_for_source(&state, source[0]["id"].as_str().unwrap()).await;
+    let generated = json(
+        router(state)
+            .oneshot(json_request(
+                "POST",
+                &format!("/api/documents/{document}/ai/draft"),
+                json!({}),
+            ))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(generated["warnings"].to_string().contains("output limit"));
+}

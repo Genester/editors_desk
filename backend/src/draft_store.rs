@@ -4,6 +4,7 @@ use serde_json::Value;
 use sqlx::FromRow;
 
 use crate::{
+    db,
     draft_models::{BlockSourceRef, Draft, DraftBlock, DraftBlockInput, SnapshotSummary},
     error::AppError,
     provenance::{self, SourceIndex},
@@ -121,7 +122,7 @@ pub async fn replace_draft(
     let mut blocks = blocks.to_vec();
     refresh_attribution_footers(&mut blocks, &source_indexes);
     let now = chrono::Utc::now().to_rfc3339();
-    let mut tx = state.pool.begin().await?;
+    let mut tx = db::begin_write(&state.pool).await?;
 
     let existing: Option<String> =
         sqlx::query_scalar("SELECT id FROM draft_versions WHERE document_id = ?1")

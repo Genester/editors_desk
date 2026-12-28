@@ -75,6 +75,8 @@ Open <http://localhost:5173>. Vite proxies `/api` to the backend.
 | --- | --- | --- |
 | `HOST` | `127.0.0.1` | backend |
 | `PORT` | `8080` | backend |
+| `ALLOWED_HOSTS` | unset | backend (extra host names to accept, comma-separated; `localhost` and IP addresses always work) |
+| `BIND_ADDRESS` | `127.0.0.1` | Docker Compose (address the container port is published on) |
 | `EDITORS_DESK_DATA_DIR` | OS data dir: `~/.local/share/editors-desk` (Linux), `~/Library/Application Support/editors-desk` (macOS) | backend |
 | `MAX_FILE_BYTES` | `20971520` (20 MB) | backend |
 | `MAX_SOURCES_PER_DOCUMENT` | `50` | backend |
@@ -156,7 +158,21 @@ document).
 - `make package` builds the frontend, embeds it in the release binary, and
   produces a single executable (serve with `HOST=0.0.0.0`).
 - `docker compose up -d --build` runs one container that serves the UI and the
-  API on `:8080` with data in a named volume (`editors_data`).
+  API on `127.0.0.1:8080` with data in a named volume (`editors_data`).
+- **Opening it from other devices:** the app has no login, so anyone who can
+  reach it can read and change everything. Prefer a private network such as
+  Tailscale:
+
+  ```sh
+  ALLOWED_HOSTS=my-machine.my-tailnet.ts.net docker compose up -d
+  tailscale serve --bg 8080
+  ```
+
+  To open it to every network the machine is on instead, use
+  `BIND_ADDRESS=0.0.0.0 docker compose up -d` and browse to its IP address. Add
+  any host name you use to `ALLOWED_HOSTS`; other names are refused so that
+  websites cannot reach the app through your browser. Put these variables in a
+  `.env` file next to `compose.yaml` to keep them.
 - Local audio transcription is not in the default (slim) image. Use
   `make docker-up-whisper` to build the `runtime-whisper` target, which bundles
   whisper.cpp v1.9.6 and the `ggml-base.en.bin` model (about 280 MB and several

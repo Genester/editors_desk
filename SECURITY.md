@@ -54,8 +54,8 @@ Known limitations that are generally **out of scope** unless they demonstrate
 a concrete security bypass:
 
 - Editors' Desk assumes a trusted, single-user, loopback deployment. There is
-  no authentication, authorization, CSRF protection, or TLS termination built
-  in. Exposing the app directly to an untrusted network is not supported.
+  no authentication, authorization, or TLS termination built in. Requests with
+  an unknown `Host` or a foreign `Origin` are refused; bypasses are in scope. Exposing the app directly to an untrusted network is not supported.
 - Vulnerabilities solely in third-party AI/vision/audio providers should be
   reported to those providers, unless our integration leaks data or credentials.
 - Test fixtures containing values such as `test-key` or `secret` are not real

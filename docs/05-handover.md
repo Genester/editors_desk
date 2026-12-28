@@ -218,7 +218,9 @@ Makefile                dev/check/test/e2e/package/backup/restore/docker
 
 - No TLS/reverse-proxy guidance for exposing beyond loopback; startup warning for
   non-loopback binding is documented but not implemented.
-- No auth/CSRF because the app assumes loopback; CORS is a fixed allowlist.
+- No auth because the app assumes loopback. Requests with an unknown `Host` or a
+  foreign `Origin` are refused (`ALLOWED_HOSTS` adds names); CORS is a fixed
+  allowlist.
 - No security headers (CSP, HSTS, etc.) on the embedded UI.
 - Secrets live in a `0600` JSON file; no OS keyring or encryption at rest.
 - AGPL-3.0 `LICENSE` added; still no privacy policy, terms, or third-party

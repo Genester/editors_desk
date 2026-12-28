@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
 use sqlx::{
-    SqlitePool,
+    Sqlite, SqlitePool, Transaction,
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
 };
 
@@ -27,6 +27,13 @@ pub async fn connect(config: &Config) -> anyhow::Result<SqlitePool> {
     sqlx::migrate!("./migrations").run(&pool).await?;
     seed(&pool).await?;
     Ok(pool)
+}
+
+/// Start a transaction that will write. Taking the write lock up front makes
+/// concurrent writers wait; a transaction that reads first and upgrades later
+/// fails straight away with "database is locked".
+pub async fn begin_write(pool: &SqlitePool) -> sqlx::Result<Transaction<'static, Sqlite>> {
+    pool.begin_with("BEGIN IMMEDIATE").await
 }
 
 async fn seed(pool: &SqlitePool) -> anyhow::Result<()> {

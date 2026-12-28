@@ -1,0 +1,16 @@
+# Read by `cargo audit`. Give a reason for every entry, and remove it once the
+# dependency is updated.
+[advisories]
+ignore = [
+    # zip 8.6.0, pulled in by docx-rs 0.4.22 (the latest). All of these concern
+    # reading or extracting archives; docx-rs only writes them here, for DOCX
+    # export. Uploaded DOCX files are read with the app's own, newer zip.
+    "RUSTSEC-2026-0367",
+    "RUSTSEC-2026-0368",
+    "RUSTSEC-2026-0369",
+    "RUSTSEC-2026-0429",
+    "RUSTSEC-2026-0545",
+    "RUSTSEC-2026-0546",
+    "RUSTSEC-2026-0547",
+    "RUSTSEC-2026-0548",
+]

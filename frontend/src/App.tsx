@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import './App.css'
 import {
   createDocument,
@@ -34,6 +34,7 @@ function App() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const selectedIdRef = useRef<string | null>(null)
 
   const handleError = useCallback((message: string) => setError(message), [])
 
@@ -63,9 +64,11 @@ function App() {
 
   const loadDetail = useCallback(async (id: string) => {
     try {
-      setDetail(await getDocument(id))
+      const next = await getDocument(id)
+      // A slow reply must not replace the document opened since.
+      if (selectedIdRef.current === id) setDetail(next)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      if (selectedIdRef.current === id) setError(err instanceof Error ? err.message : String(err))
     }
   }, [])
 
@@ -77,6 +80,7 @@ function App() {
   }, [loadDocuments])
 
   useEffect(() => {
+    selectedIdRef.current = selectedId
     if (selectedId) {
       setDetail(null)
       void loadDetail(selectedId)

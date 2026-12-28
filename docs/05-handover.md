@@ -349,7 +349,7 @@ Makefile                dev/check/test/e2e/package/backup/restore/docker
   `make docker-up` works; the runtime image is `debian:trixie-slim` to match the
   `rust:1.100-slim` builder's glibc.
 - **Playwright runs in Docker** via `make e2e` (official
-  `mcr.microsoft.com/playwright:v1.66.0-noble`, which has arm64 images), so the
+  `mcr.microsoft.com/playwright:v1.66.1-noble`, which has arm64 images), so the
   host still does not need Chromium libraries. Keep the image tag in sync with
   `@playwright/test` in `frontend/package.json`.
 - `cmake` is not installed system-wide, so host Whisper setup

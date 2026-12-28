@@ -1,0 +1,57 @@
+name: Dependency audit
+
+# Separate from CI so that a newly published advisory does not block unrelated
+# pull requests. The weekly run catches advisories for unchanged dependencies.
+on:
+  schedule:
+    - cron: '41 5 * * 1'
+  push:
+    branches: [main]
+    paths: &paths
+      - backend/Cargo.lock
+      - backend/.cargo/audit.toml
+      - frontend/bun.lock
+      - .github/workflows/audit.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUN_VERSION: "1.4.5"
+
+jobs:
+  rust:
+    name: Rust advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      # Known vulnerabilities fail; unmaintained crates only warn.
+      - run: cargo audit
+
+  frontend:
+    name: Frontend advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun audit

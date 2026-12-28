@@ -59,16 +59,19 @@ export function DocumentView({
     const list = Array.from(files)
     if (list.length === 0) return
 
+    let uploaded = 0
     setUploading(true)
     try {
       for (const file of list) {
         await uploadSource(detail.document.id, file)
+        uploaded += 1
       }
-      onRefresh()
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error))
     } finally {
       setUploading(false)
+      // Show what did upload even when a later file failed.
+      if (uploaded > 0) onRefresh()
     }
   }
 

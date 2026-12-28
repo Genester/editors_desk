@@ -11,6 +11,8 @@ services:
       PORT: "8080"
       EDITORS_DESK_DATA_DIR: /data
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
+      # Lets the app warn at startup when it is open to the network.
+      BIND_ADDRESS: ${BIND_ADDRESS:-127.0.0.1}
       RUST_LOG: info,editors_desk_backend=debug,tower_http=debug
     ports:
       # The app has no login, so only this machine can reach it by default.

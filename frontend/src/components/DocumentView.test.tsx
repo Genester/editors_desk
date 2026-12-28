@@ -182,6 +182,14 @@ describe('DocumentView', () => {
     await waitFor(() => expect(handlers.onRefresh).toHaveBeenCalledOnce())
   })
 
+  it('shows a warning on a source that is ready but incomplete', () => {
+    renderView([source(1, { error: 'The end is missing.' })])
+
+    expect(screen.getByText('The end is missing.')).toBeInTheDocument()
+    expect(card(1).getByRole('button', { name: 'Insert' })).toBeInTheDocument()
+    expect(card(1).queryByRole('button', { name: 'Open settings' })).toBeNull()
+  })
+
   it('deletes a source only after confirmation', async () => {
     vi.stubGlobal('confirm', vi.fn(() => true).mockReturnValueOnce(false))
     const user = userEvent.setup()

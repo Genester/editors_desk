@@ -76,7 +76,7 @@ Open <http://localhost:5173>. Vite proxies `/api` to the backend.
 | `HOST` | `127.0.0.1` | backend |
 | `PORT` | `8080` | backend |
 | `ALLOWED_HOSTS` | unset | backend (extra host names to accept, comma-separated; `localhost` and IP addresses always work) |
-| `BIND_ADDRESS` | `127.0.0.1` | Docker Compose (address the container port is published on) |
+| `BIND_ADDRESS` | `127.0.0.1` | Docker Compose (address the container port is published on; the app warns at startup if other devices can reach it) |
 | `EDITORS_DESK_DATA_DIR` | OS data dir: `~/.local/share/editors-desk` (Linux), `~/Library/Application Support/editors-desk` (macOS) | backend |
 | `MAX_FILE_BYTES` | `20971520` (20 MB) | backend |
 | `MAX_SOURCES_PER_DOCUMENT` | `50` | backend |

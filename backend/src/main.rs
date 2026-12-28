@@ -19,6 +19,14 @@ async fn main() {
         "starting Editors' Desk"
     );
 
+    if let Some(address) = config.exposed_on() {
+        tracing::warn!(
+            address,
+            "other devices on the network can open this app, and it has no login; \
+             anyone who can reach it can read and change every document"
+        );
+    }
+
     let state = init_state(config.clone())
         .await
         .expect("failed to initialise application state");

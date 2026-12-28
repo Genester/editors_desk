@@ -498,12 +498,14 @@ function SourceItem({
         </div>
       </div>
 
-      {source.status === 'failed' && source.error ? (
+      {source.error ? (
         <div className="source-error">
           <p className="error small">{source.error}</p>
-          <button type="button" className="link small" onClick={onOpenSettings}>
-            Open settings
-          </button>
+          {source.status === 'failed' ? (
+            <button type="button" className="link small" onClick={onOpenSettings}>
+              Open settings
+            </button>
+          ) : null}
         </div>
       ) : null}
 

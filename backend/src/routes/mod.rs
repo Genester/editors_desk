@@ -37,6 +37,13 @@ pub fn router(state: AppState) -> Router {
         ])
         .allow_headers([header::CONTENT_TYPE, header::ACCEPT]);
 
+    // Room for the form around a file of the largest allowed size; the exact
+    // limit is checked by the upload itself.
+    let max_body = usize::try_from(state.config.max_file_bytes)
+        .unwrap_or(usize::MAX)
+        .saturating_add(1024 * 1024)
+        .max(25 * 1024 * 1024);
+
     let router = Router::new()
         .route("/api/health", get(health::health))
         .route(
@@ -99,9 +106,59 @@ pub fn router(state: AppState) -> Router {
     let router = router.fallback(get(ui::serve));
 
     router
-        .layer(DefaultBodyLimit::max(25 * 1024 * 1024))
+        .layer(DefaultBodyLimit::max(max_body))
         .layer(cors)
         .layer(middleware::from_fn_with_state(state.clone(), guard::check))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
+}
+
+/// `Content-Disposition` with an ASCII name for old clients and, when needed,
+/// the full name in the encoded form that browsers prefer (RFC 6266).
+fn content_disposition(kind: &str, filename: &str) -> HeaderValue {
+    let ascii: String = filename
+        .chars()
+        .map(|character| match character {
+            '"' | '\\' => '_',
+            ' '..='~' => character,
+            _ => '_',
+        })
+        .collect();
+    let mut value = format!("{kind}; filename=\"{ascii}\"");
+
+    if ascii != filename {
+        value.push_str("; filename*=UTF-8''");
+        for byte in filename.bytes() {
+            if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+                value.push(char::from(byte));
+            } else {
+                value.push_str(&format!("%{byte:02X}"));
+            }
+        }
+    }
+
+    value
+        .parse()
+        .unwrap_or_else(|_| HeaderValue::from_static("attachment"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn content_disposition_keeps_names_in_any_language() {
+        assert_eq!(
+            content_disposition("inline", "notes 1.txt"),
+            "inline; filename=\"notes 1.txt\""
+        );
+        assert_eq!(
+            content_disposition("attachment", "Café 笔记.pdf"),
+            "attachment; filename=\"Caf_ __.pdf\"; filename*=UTF-8''Caf%C3%A9%20%E7%AC%94%E8%AE%B0.pdf"
+        );
+        assert_eq!(
+            content_disposition("inline", "a\"\r\nb.txt"),
+            "inline; filename=\"a___b.txt\"; filename*=UTF-8''a%22%0D%0Ab.txt"
+        );
+    }
 }

@@ -1331,3 +1331,213 @@ async fn text_sources_are_never_served_as_html() {
         assert_eq!(response.headers()["x-content-type-options"], "nosniff");
     }
 }
+
+async fn send(state: &AppState, request: Request<Body>) -> (StatusCode, Value) {
+    let response = router(state.clone()).oneshot(request).await.unwrap();
+    let status = response.status();
+    let body = bytes(response).await;
+    (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+}
+
+fn png() -> Vec<u8> {
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(4, 4)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    png.into_inner()
+}
+
+#[tokio::test]
+async fn uploads_that_cannot_be_used_are_rejected() {
+    let (state, _dir) = setup_with(|config| {
+        config.max_file_bytes = 100;
+        config.max_sources_per_document = 1;
+    })
+    .await;
+    let id = create_document(&state, "Uploads").await;
+
+    let long = [b'a'; 101];
+    for (name, content, status, message) in [
+        ("a.exe", &b"MZ"[..], 415, "unsupported file type"),
+        ("a.pdf", b"not a pdf", 400, "look like a PDF"),
+        ("a.docx", b"not a docx", 400, "look like a DOCX"),
+        ("a.txt", b"nul\0byte", 400, "looks binary"),
+        ("a.png", b"not an image", 400, "supported image"),
+        ("a.txt", b"", 400, "empty"),
+        ("a.txt", &long, 400, "larger than"),
+    ] {
+        let response = upload(&state, &id, name, "text/plain", content).await;
+        assert_eq!(response.status().as_u16(), status, "{name}");
+        let body = text(response).await;
+        assert!(body.contains(message), "{name}: {body}");
+    }
+
+    let first = upload(&state, &id, "a.txt", "text/plain", b"fine").await;
+    assert_eq!(first.status(), StatusCode::ACCEPTED);
+    let second = upload(&state, &id, "b.txt", "text/plain", b"one too many").await;
+    assert_eq!(second.status(), StatusCode::BAD_REQUEST);
+    assert!(text(second).await.contains("limit of 1 sources"));
+
+    let missing = upload(&state, "missing", "a.txt", "text/plain", b"fine").await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+
+    let (_, sources) = send(&state, get(&format!("/api/documents/{id}/sources"))).await;
+    assert_eq!(sources.as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn failed_source_can_be_retried_after_adding_a_provider() {
+    let (state, _dir) = setup().await;
+    let id = create_document(&state, "Retry").await;
+    let uploaded = json(upload(&state, &id, "scan.png", "image/png", &png()).await).await;
+    let source_id = uploaded[0]["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        wait_for_source(&state, &source_id).await["status"],
+        "failed"
+    );
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let mock = Router::new().route(
+        "/v1/chat/completions",
+        post(async || Json(json!({ "choices": [{ "message": { "content": "Scanned text" } }] }))),
+    );
+    tokio::spawn(async move { axum::serve(listener, mock).await.unwrap() });
+    let provider = json!({ "base_url": format!("http://{address}/v1"), "model": "m" });
+    send(
+        &state,
+        json_request("PUT", "/api/settings/providers/vision", provider),
+    )
+    .await;
+
+    let retry = || {
+        json_request(
+            "POST",
+            &format!("/api/sources/{source_id}/retry"),
+            json!({}),
+        )
+    };
+    let (status, source) = send(&state, retry()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(source["error"], Value::Null);
+
+    assert_eq!(wait_for_source(&state, &source_id).await["status"], "ready");
+    assert_eq!(extraction(&state, &source_id).await["text"], "Scanned text");
+    assert_eq!(send(&state, retry()).await.0, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn providers_can_be_listed_and_deleted() {
+    let (state, _dir) = setup().await;
+    let uri = "/api/settings/providers/chat";
+    let body = json!({
+        "base_url": "http://127.0.0.1:9/v1", "model": "m", "api_key": "secret-key"
+    });
+    send(&state, json_request("PUT", uri, body)).await;
+
+    let (_, listed) = send(&state, get("/api/settings/providers")).await;
+    assert_eq!(listed[0]["capability"], "chat");
+    assert_eq!(listed[0]["has_key"], true);
+    assert!(!listed.to_string().contains("secret-key"));
+
+    assert_eq!(send(&state, delete(uri)).await.0, StatusCode::NO_CONTENT);
+    let (_, listed) = send(&state, get("/api/settings/providers")).await;
+    assert_eq!(listed, json!([]));
+    assert_eq!(send(&state, delete(uri)).await.0, StatusCode::NOT_FOUND);
+
+    for (uri, body) in [
+        (
+            uri,
+            json!({ "base_url": "ftp://example.com", "model": "m" }),
+        ),
+        (uri, json!({ "base_url": "not a url", "model": "m" })),
+        (
+            uri,
+            json!({ "base_url": "http://127.0.0.1/v1", "model": " " }),
+        ),
+        (
+            "/api/settings/providers/other",
+            json!({ "base_url": "http://127.0.0.1/v1", "model": "m" }),
+        ),
+    ] {
+        let (status, _) = send(&state, json_request("PUT", uri, body.clone())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri} {body}");
+    }
+}
+
+#[tokio::test]
+async fn excluded_sources_are_not_sent_to_ai() {
+    let (state, _dir) = setup().await;
+    let id = create_document(&state, "Private").await;
+    let provider = json!({ "base_url": "http://127.0.0.1:9/v1", "model": "m" });
+    send(
+        &state,
+        json_request("PUT", "/api/settings/providers/chat", provider),
+    )
+    .await;
+    let uploaded = json(upload(&state, &id, "a.txt", "text/plain", b"private").await).await;
+    let source_id = uploaded[0]["id"].as_str().unwrap().to_string();
+    wait_for_source(&state, &source_id).await;
+
+    let (_, source) = send(
+        &state,
+        json_request(
+            "PATCH",
+            &format!("/api/sources/{source_id}"),
+            json!({ "include_in_ai": false }),
+        ),
+    )
+    .await;
+    assert_eq!(source["include_in_ai"], false);
+
+    let uri = format!("/api/documents/{id}/ai/organize");
+    let (status, body) = send(&state, json_request("POST", &uri, json!({}))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body.to_string().contains("No ready sources"), "{body}");
+}
+
+#[tokio::test]
+async fn document_detail_snapshots_titles_and_health() {
+    let (state, _dir) = setup().await;
+    let id = create_document(&state, "Detail").await;
+    for name in ["a.txt", "b.txt"] {
+        upload(&state, &id, name, "text/plain", b"words").await;
+    }
+    let (_, detail) = send(&state, get(&format!("/api/documents/{id}"))).await;
+    assert_eq!(detail["document"]["source_count"], 2);
+    assert_eq!(detail["sources"][0]["original_name"], "a.txt");
+    assert_eq!(detail["sources"][1]["original_name"], "b.txt");
+
+    let snapshots = format!("/api/documents/{id}/snapshots");
+    let create = || json_request("POST", &snapshots, json!({ "reason": "manual" }));
+    assert_eq!(send(&state, create()).await.0, StatusCode::BAD_REQUEST);
+    let draft = json!({ "blocks": [{
+        "id": "b", "block_type": "paragraph", "origin": "new", "sources": [],
+        "content": { "type": "paragraph", "content": [{ "type": "text", "text": "x" }] }
+    }] });
+    let uri = format!("/api/documents/{id}/draft");
+    assert_eq!(
+        send(&state, json_request("PUT", &uri, draft)).await.0,
+        StatusCode::OK
+    );
+    assert!(send(&state, create()).await.0.is_success());
+    let (_, listed) = send(&state, get(&snapshots)).await;
+    assert_eq!(listed[0]["reason"], "manual");
+    assert_eq!(listed[0]["block_count"], 1);
+
+    for title in ["  ".to_string(), "x".repeat(201)] {
+        let request = json_request(
+            "PATCH",
+            &format!("/api/documents/{id}"),
+            json!({ "title": title }),
+        );
+        assert_eq!(send(&state, request).await.0, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(
+        send(&state, get("/api/documents/missing")).await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    let (status, health) = send(&state, get("/api/health")).await;
+    assert_eq!((status, &health["status"]), (StatusCode::OK, &json!("ok")));
+}

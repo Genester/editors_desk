@@ -1,0 +1,206 @@
+.source-sidebar .dropzone {
+  padding: 1.25rem 1rem;
+}
+
+.source-sidebar .source-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.source-sidebar .source-toggle {
+  flex-wrap: wrap;
+}
+
+.source-sidebar .source-name {
+  max-width: 100%;
+}
+
+.source-sidebar .source-actions {
+  justify-content: flex-end;
+}
+
+.source-sidebar .extracted {
+  max-height: 240px;
+}
+
+.dropzone {
+  border: 1.5px dashed var(--border);
+  border-radius: 12px;
+  padding: 1.75rem 1.5rem;
+  text-align: center;
+  background: var(--surface-muted);
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.dropzone.dragging {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.dropzone.busy {
+  opacity: 0.7;
+}
+
+.dropzone p {
+  margin: 0.25rem 0;
+}
+
+.section-heading {
+  font-size: 1rem;
+  margin: 0 0 0.75rem;
+}
+
+.source-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.source-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.source-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.source-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex: 1;
+  min-width: 0;
+  padding: 0.25rem;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.source-number {
+  font-family: ui-monospace, monospace;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.source-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  color: var(--text-muted);
+}
+
+.source-icon svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.source-icon-text {
+  color: var(--text-muted);
+}
+
+.source-icon-markdown {
+  color: var(--accent);
+}
+
+.source-icon-docx {
+  color: var(--info-text);
+}
+
+.source-icon-pdf {
+  color: var(--danger-text);
+}
+
+.source-icon-image {
+  color: var(--success-text);
+}
+
+.source-icon-audio {
+  color: var(--purple-text);
+}
+
+.source-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40%;
+}
+
+.source-actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.source-detail {
+  border-top: 1px solid var(--border);
+  padding: 0.75rem;
+  background: var(--surface-muted);
+}
+
+.extracted {
+  margin: 0.5rem 0 0;
+  max-height: 320px;
+  overflow: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-inset);
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.source-error {
+  margin: 0;
+  padding: 0 0.75rem 0.75rem;
+}
+
+.media-preview {
+  display: block;
+  max-width: 100%;
+  margin-bottom: 0.5rem;
+  border-radius: 8px;
+}
+
+.media-preview-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.source-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 0.75rem 0.75rem;
+}
+
+.source-error p {
+  margin: 0;
+}

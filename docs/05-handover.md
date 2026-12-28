@@ -146,6 +146,7 @@ frontend/
   src/components/       DocumentView, DraftEditor, AIDialogs, SettingsDialog
                         (parts of the first two in document/ and draft/)
   src/lib/wordDiff.ts   word-level diff
+  src/styles/           stylesheet, one file per area, imported by App.css
   src/**/*.test.*       Vitest suite
   e2e/                  Playwright smoke tests
   playwright.config.ts  E2E config (E2E_BASE_URL or `make dev-backend`)

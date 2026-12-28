@@ -85,12 +85,12 @@ const handlers = {
   onOpenSettings: vi.fn(),
 }
 
-function renderView(sources: Source[] = []) {
+function renderView(sources: Source[] = [], maxFileBytes?: number) {
   const detail: DocumentDetail = {
     document: { id: 'doc-1', title: 'Draft', created_at: 'x', updated_at: 'x', source_count: 0 },
     sources,
   }
-  return render(<DocumentView detail={detail} {...handlers} />)
+  return render(<DocumentView detail={detail} maxFileBytes={maxFileBytes} {...handlers} />)
 }
 
 const card = (seq: number) => within(document.getElementById(`source-source-${seq}`) as HTMLElement)
@@ -145,6 +145,15 @@ describe('DocumentView', () => {
     const dropzone = document.querySelector('.dropzone') as HTMLElement
     fireEvent.drop(dropzone, { dataTransfer: { files: [file('c.txt')] } })
     await waitFor(() => expect(uploadSource).toHaveBeenCalledTimes(3))
+  })
+
+  it('shows the upload limit the backend reports', () => {
+    const { unmount } = renderView([], 50 * 1024 * 1024)
+    expect(screen.getByText(/images, and audio · up to 50 MB each\./)).toBeInTheDocument()
+    unmount()
+
+    renderView()
+    expect(screen.getByText(/images, and audio\.$/)).toBeInTheDocument()
   })
 
   it('shows files that did upload when a later one fails', async () => {

@@ -1506,33 +1506,6 @@ dependencies = [
 
 [[package]]
 name = "lopdf"
-version = "0.47.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c6ad532ff9262dd4bfd6e085400cbb39959d48cb8d08518b01b68f77bdf6feca"
-dependencies = [
- "aes 0.9.4",
- "bitflags",
- "brotli-decompressor",
- "cbc 0.2.1",
- "ecb 0.2.1",
- "encoding_rs",
- "flate2",
- "getrandom 0.4.4",
- "indexmap",
- "itoa",
- "log",
- "md-5 0.11.0",
- "nom",
- "rand",
- "rangemap",
- "sha2 0.11.3",
- "stringprep",
- "thiserror",
- "weezl 0.2.1",
-]
-
-[[package]]
-name = "lopdf"
 version = "0.48.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e32d92ba4102ffe82657c3a174078dac23c6ba3190357ff0dd4e8c10585a3328"
@@ -1944,9 +1917,9 @@ checksum = "4edb17caef3dff99bf51ec861740f49c9f101414b977badc7799eaa8e3f5784c"
 
 [[package]]
 name = "printpdf"
-version = "0.13.4"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "573ea2d0865813b63320a30b716bb53e54a17f79e4f761f16360f5211261d22f"
+checksum = "524028c20c68716f9ae9034b08e9e3f20c95313d60c720280e2572ec4f768908"
 dependencies = [
  "allsorts-azul",
  "base64 0.23.1",
@@ -1954,7 +1927,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.4",
  "glyph-names",
- "lopdf 0.47.0",
+ "lopdf 0.48.0",
  "serde",
  "serde_derive",
  "serde_json",

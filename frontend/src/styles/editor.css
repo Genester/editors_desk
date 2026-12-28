@@ -1,0 +1,273 @@
+.editor-shell {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted);
+}
+
+.toolbar-button {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.toolbar-button:hover {
+  background: var(--surface-hover);
+}
+
+.toolbar-button.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.toolbar-spacer {
+  flex: 1;
+}
+
+.export-menu-wrap {
+  position: relative;
+}
+
+.export-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+}
+
+.export-menu {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 155px;
+  padding: 0.3rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px var(--shadow-strong);
+}
+
+.export-menu-item {
+  padding: 0.45rem 0.6rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.export-menu-item:hover,
+.export-menu-item:focus-visible {
+  background: var(--surface-hover);
+}
+
+.editor-body {
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.ProseMirror {
+  min-height: 240px;
+  padding-left: 5.5rem;
+  outline: none;
+  line-height: 1.65;
+}
+
+.ProseMirror > * + * {
+  margin-top: 0.75em;
+}
+
+.ProseMirror h2 {
+  margin: 1rem 0 0.4rem;
+  font-size: 1.35rem;
+}
+
+.ProseMirror h3 {
+  margin: 0.9rem 0 0.3rem;
+  font-size: 1.1rem;
+}
+
+.ProseMirror blockquote {
+  margin-left: 0;
+  padding-left: 1rem;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+.ProseMirror pre {
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  background: var(--code-block-bg);
+  color: var(--code-block-text);
+  overflow: auto;
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+}
+
+.ProseMirror code {
+  padding: 0.1rem 0.3rem;
+  border-radius: 4px;
+  background: var(--code-bg);
+  font-family: ui-monospace, monospace;
+  font-size: 0.9em;
+}
+
+.ProseMirror pre code {
+  padding: 0;
+  background: none;
+}
+
+.ProseMirror ul,
+.ProseMirror ol {
+  padding-left: 1.4rem;
+}
+
+.ProseMirror a {
+  color: var(--accent);
+}
+
+.ProseMirror > [data-sources] {
+  position: relative;
+}
+
+.ProseMirror > [data-sources]::before {
+  content: attr(data-source-label);
+  position: absolute;
+  left: -5.4rem;
+  top: 0.1rem;
+  width: 5rem;
+  color: var(--accent);
+  font-family: ui-monospace, monospace;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--text-placeholder);
+  pointer-events: none;
+}
+
+.editor-status {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.4rem 0.75rem;
+  border-top: 1px solid var(--border);
+  background: var(--surface-muted);
+  font-size: 0.75rem;
+}
+
+.save-state.saving {
+  color: var(--warning-text);
+}
+
+.save-state.dirty {
+  color: var(--warning-text);
+}
+
+.save-state.error {
+  color: var(--danger-text);
+}
+
+.save-state.saved,
+.save-state.idle {
+  color: var(--success-text);
+}
+
+.provenance-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  border-top: 1px solid var(--border);
+  background: var(--surface-muted);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.chip {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 0.35rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface-inset);
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.chip.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.chip-confidence {
+  margin-left: 0.2rem;
+  font-size: 0.65rem;
+  opacity: 0.85;
+}
+
+.chip.unresolved {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  cursor: default;
+}
+
+.badge.new {
+  background: var(--surface-hover);
+  color: var(--text-muted);
+}
+
+.badge.source {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.badge.ai {
+  background: var(--purple-soft);
+  color: var(--purple-text);
+}
+
+@media (max-width: 760px) {
+  .ProseMirror {
+    padding-left: 4.25rem;
+  }
+
+  .ProseMirror > [data-sources]::before {
+    left: -4.2rem;
+    width: 3.9rem;
+  }
+}

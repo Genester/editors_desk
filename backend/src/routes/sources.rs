@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Multipart, Path, State},
+    extract::{Multipart, Path, State, multipart::MultipartError},
     http::{HeaderValue, StatusCode, header},
     response::IntoResponse,
 };
@@ -52,7 +52,7 @@ pub async fn upload(
     while let Some(field) = multipart
         .next_field()
         .await
-        .map_err(|error| AppError::BadRequest(format!("invalid upload: {error}")))?
+        .map_err(|error| upload_error(&state, "invalid upload", &error))?
     {
         if field.name() != Some("file") {
             continue;
@@ -62,17 +62,14 @@ pub async fn upload(
         let bytes = field
             .bytes()
             .await
-            .map_err(|error| AppError::BadRequest(format!("failed to read upload: {error}")))?;
+            .map_err(|error| upload_error(&state, "failed to read upload", &error))?;
 
         if bytes.is_empty() {
             return Err(AppError::BadRequest("file is empty".to_string()));
         }
 
         if bytes.len() as u64 > state.config.max_file_bytes {
-            return Err(AppError::BadRequest(format!(
-                "file is larger than the {} MB limit",
-                state.config.max_file_bytes / (1024 * 1024)
-            )));
+            return Err(file_too_large(&state));
         }
 
         let kind = detect_kind(&filename, &bytes)?;
@@ -242,6 +239,22 @@ pub async fn retry(
     tx.commit().await?;
 
     Ok(Json(fetch_source(&state, &id).await?))
+}
+
+fn file_too_large(state: &AppState) -> AppError {
+    AppError::BadRequest(format!(
+        "file is larger than the {} MB limit",
+        state.config.max_file_bytes / (1024 * 1024)
+    ))
+}
+
+/// Well past the limit, the server stops reading before the file size is known.
+fn upload_error(state: &AppState, context: &str, error: &MultipartError) -> AppError {
+    if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        file_too_large(state)
+    } else {
+        AppError::BadRequest(format!("{context}: {error}"))
+    }
 }
 
 async fn store_source(

@@ -47,6 +47,7 @@ export type Health = {
   database: boolean
   storage: boolean
   active_jobs: number
+  max_file_bytes: number
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

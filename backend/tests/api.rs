@@ -1540,6 +1540,7 @@ async fn document_detail_snapshots_titles_and_health() {
 
     let (status, health) = send(&state, get("/api/health")).await;
     assert_eq!((status, &health["status"]), (StatusCode::OK, &json!("ok")));
+    assert_eq!(health["max_file_bytes"], state.config.max_file_bytes);
 }
 
 #[tokio::test]
@@ -1568,6 +1569,23 @@ async fn image_text_that_was_cut_off_carries_a_warning() {
     let source = wait_for_source(&state, uploaded[0]["id"].as_str().unwrap()).await;
     assert_eq!(source["status"], "ready");
     assert!(source["error"].as_str().unwrap().contains("end is missing"));
+}
+
+#[tokio::test]
+async fn files_over_the_limit_are_refused_with_the_limit() {
+    let megabyte = 1024 * 1024;
+    let (state, _dir) = setup_with(|config| config.max_file_bytes = megabyte).await;
+    let id = create_document(&state, "Too large").await;
+    // Just over the limit, and so far over that the request itself is cut off.
+    for size in [megabyte + 1, 27 * megabyte] {
+        let contents = vec![b'a'; size as usize];
+        let response = upload(&state, &id, "large.txt", "text/plain", &contents).await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            json(response).await["error"]["message"],
+            "file is larger than the 1 MB limit"
+        );
+    }
 }
 
 #[tokio::test]

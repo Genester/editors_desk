@@ -234,6 +234,7 @@ function App() {
         ) : (
           <DocumentView
             detail={detail}
+            maxFileBytes={health?.max_file_bytes}
             onRename={handleRename}
             onDeleteDocument={handleDeleteDocument}
             onRefresh={() => {

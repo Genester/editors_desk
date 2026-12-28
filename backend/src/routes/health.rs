@@ -33,6 +33,7 @@ pub async fn health(State(state): State<AppState>) -> impl IntoResponse {
             "database": database,
             "storage": storage,
             "active_jobs": active_jobs,
+            "max_file_bytes": state.config.max_file_bytes,
         })),
     )
 }

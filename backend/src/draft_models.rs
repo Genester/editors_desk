@@ -59,3 +59,15 @@ pub struct GeneratedDraft {
     pub snapshot_id: Option<String>,
     pub warnings: Vec<String>,
 }
+
+/// The text of a draft node, with a line break for each hard break.
+pub(crate) fn plain_text(node: &Value) -> String {
+    match node["type"].as_str().unwrap_or_default() {
+        "text" => node["text"].as_str().unwrap_or_default().to_string(),
+        "hardBreak" => "\n".to_string(),
+        _ => node["content"]
+            .as_array()
+            .map(|children| children.iter().map(plain_text).collect())
+            .unwrap_or_default(),
+    }
+}

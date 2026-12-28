@@ -4,7 +4,7 @@ use printpdf::{
 };
 use serde_json::Value;
 
-use crate::error::AppError;
+use crate::{draft_models::plain_text, error::AppError};
 
 const PAGE_WIDTH: f32 = 210.0;
 const PAGE_HEIGHT: f32 = 297.0;
@@ -271,17 +271,6 @@ fn sanitize(text: &str) -> String {
 }
 
 /// Text of a node, with hard breaks as newlines.
-fn plain_text(node: &Value) -> String {
-    match node["type"].as_str().unwrap_or_default() {
-        "text" => node["text"].as_str().unwrap_or_default().to_string(),
-        "hardBreak" => "\n".to_string(),
-        _ => node["content"]
-            .as_array()
-            .map(|children| children.iter().map(plain_text).collect())
-            .unwrap_or_default(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

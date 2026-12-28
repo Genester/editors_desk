@@ -3,7 +3,7 @@ use std::io::Cursor;
 use docx_rs::{BreakType, Docx, Paragraph, Run, RunFonts};
 use serde_json::Value;
 
-use crate::error::AppError;
+use crate::{draft_models::plain_text, error::AppError};
 
 /// Extra indent for each nested list, in twentieths of a point.
 const LIST_INDENT: i32 = 360;
@@ -137,17 +137,6 @@ fn add_inline(mut paragraph: Paragraph, node: &Value) -> Paragraph {
 }
 
 /// Text of a node, with hard breaks as newlines.
-fn plain_text(node: &Value) -> String {
-    match node["type"].as_str().unwrap_or_default() {
-        "text" => node["text"].as_str().unwrap_or_default().to_string(),
-        "hardBreak" => "\n".to_string(),
-        _ => node["content"]
-            .as_array()
-            .map(|children| children.iter().map(plain_text).collect())
-            .unwrap_or_default(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

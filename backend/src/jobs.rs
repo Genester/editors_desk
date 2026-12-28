@@ -94,6 +94,16 @@ async fn process_extract(state: &AppState, job: &Job) -> Result<()> {
     let kind = SourceKind::from_storage_str(&source.kind)
         .with_context(|| format!("unknown source kind: {}", source.kind))?;
 
+    let (extracted, warning) = run_extraction(state, kind, &source).await?;
+    save_extraction(state, job, source_id, kind, &extracted, warning).await
+}
+
+/// Read the text of a source, with a warning if part of it is missing.
+async fn run_extraction(
+    state: &AppState,
+    kind: SourceKind,
+    source: &SourceRow,
+) -> Result<(Extracted, Option<&'static str>)> {
     let path = state.storage.resolve(&source.storage_path);
 
     let mut warning = None;
@@ -139,6 +149,17 @@ async fn process_extract(state: &AppState, job: &Job) -> Result<()> {
         }
     };
 
+    Ok((extracted, warning))
+}
+
+async fn save_extraction(
+    state: &AppState,
+    job: &Job,
+    source_id: &str,
+    kind: SourceKind,
+    extracted: &Extracted,
+    warning: Option<&str>,
+) -> Result<()> {
     let duration_ms = if kind == SourceKind::Audio {
         extracted.segments.last().and_then(|segment| segment.end_ms)
     } else {

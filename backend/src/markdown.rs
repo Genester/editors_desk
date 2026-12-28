@@ -1,5 +1,7 @@
 use serde_json::Value;
 
+use crate::draft_models::plain_text;
+
 /// Render a list of top-level ProseMirror/Tiptap nodes as Markdown.
 pub fn to_markdown(blocks: &[Value]) -> String {
     let mut output = render_blocks(blocks).trim_end().to_string();
@@ -130,16 +132,6 @@ fn render_inline(node: &Value) -> String {
             format!("![{alt}]({source})")
         }
         _ => render_inline_children(node),
-    }
-}
-
-fn plain_text(node: &Value) -> String {
-    match node["type"].as_str().unwrap_or_default() {
-        "text" => node["text"].as_str().unwrap_or_default().to_string(),
-        _ => node["content"]
-            .as_array()
-            .map(|children| children.iter().map(plain_text).collect())
-            .unwrap_or_default(),
     }
 }
 

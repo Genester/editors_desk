@@ -131,18 +131,20 @@ provider-agnostic (BYO key), and every destructive AI action is snapshotted.
 ```text
 backend/
   migrations/           0001 init, 0002 providers, 0003 draft, 0004 snapshots
-  src/ai.rs             prompts, Markdown→blocks, organize/generate/rewrite
+  src/ai/               prompts, Markdown→blocks, organize/generate/rewrite
   src/audio.rs          symphonia decode + resample, whisper.cpp invocation
-  src/providers.rs      chat/vision/audio config, consent, OCR, remote ASR
+  src/extract/          text from TXT, Markdown, DOCX and PDF
+  src/providers/        chat/vision/audio config, consent, OCR, remote ASR
   src/draft_store.rs    draft replace/fetch, snapshots, validation
   src/docx_export.rs    DOCX renderer
   src/pdf_export.rs     PDF renderer
   src/routes/           health, documents, sources, draft, export, ai, settings, ui
   src/ui.rs             embedded asset serving (feature `embed-ui`)
-  tests/api.rs          integration tests
+  tests/api/            integration tests, one file per area
 frontend/
   src/api.ts            typed API client
   src/components/       DocumentView, DraftEditor, AIDialogs, SettingsDialog
+                        (parts of the first two in document/ and draft/)
   src/lib/wordDiff.ts   word-level diff
   src/**/*.test.*       Vitest suite
   e2e/                  Playwright smoke tests

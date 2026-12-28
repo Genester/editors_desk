@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use serde_json::Value;
-use sqlx::FromRow;
+use sqlx::{FromRow, Sqlite, Transaction};
 
 use crate::{
     db,
@@ -124,116 +124,11 @@ pub async fn replace_draft(
     let now = chrono::Utc::now().to_rfc3339();
     let mut tx = db::begin_write(&state.pool).await?;
 
-    let existing: Option<String> =
-        sqlx::query_scalar("SELECT id FROM draft_versions WHERE document_id = ?1")
-            .bind(document_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-
-    let version_id = match existing {
-        Some(id) => {
-            sqlx::query("UPDATE draft_versions SET updated_at = ?1 WHERE id = ?2")
-                .bind(&now)
-                .bind(&id)
-                .execute(&mut *tx)
-                .await?;
-            id
-        }
-        None => {
-            let id = uuid::Uuid::new_v4().to_string();
-            sqlx::query(
-                "INSERT INTO draft_versions (id, document_id, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?3)",
-            )
-            .bind(&id)
-            .bind(document_id)
-            .bind(&now)
-            .execute(&mut *tx)
-            .await?;
-            id
-        }
-    };
-
-    sqlx::query(
-        "DELETE FROM block_sources
-         WHERE block_id IN (SELECT id FROM blocks WHERE version_id = ?1)",
-    )
-    .bind(&version_id)
-    .execute(&mut *tx)
-    .await?;
-
-    sqlx::query("DELETE FROM blocks WHERE version_id = ?1")
-        .bind(&version_id)
-        .execute(&mut *tx)
-        .await?;
-
+    let version_id = clear_draft_version(&mut tx, document_id, &now).await?;
     for (position, block) in blocks.iter().enumerate() {
-        let content = serde_json::to_string(&block.content)
-            .map_err(|error| AppError::BadRequest(format!("invalid block content: {error}")))?;
-
-        sqlx::query(
-            "INSERT INTO blocks
-                (id, version_id, position, block_type, content, origin, provenance_locked, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
-        )
-        .bind(&block.id)
-        .bind(&version_id)
-        .bind(position as i64)
-        .bind(&block.block_type)
-        .bind(content)
-        .bind(&block.origin)
-        .bind(if block.provenance_locked { 1_i64 } else { 0_i64 })
-        .bind(&now)
-        .execute(&mut *tx)
-        .await?;
-
-        let block_text = provenance::block_text(&block.content);
-        let scores = provenance::score_block(&block_text, &source_indexes);
-        let confidence_by_seq: BTreeMap<i64, f64> = scores
-            .iter()
-            .map(|source| (source.seq_no, source.confidence))
-            .collect();
-
-        let mut final_refs: BTreeMap<i64, Option<f64>> = BTreeMap::new();
-        for seq_no in &block.sources {
-            if *seq_no < 1 {
-                return Err(AppError::BadRequest(
-                    "source numbers must be positive".to_string(),
-                ));
-            }
-            final_refs
-                .entry(*seq_no)
-                .or_insert_with(|| confidence_by_seq.get(seq_no).copied());
-        }
-
-        if !block.provenance_locked {
-            for source in provenance::auto_matches(&block_text, &source_indexes) {
-                final_refs
-                    .entry(source.seq_no)
-                    .or_insert(Some(source.confidence));
-            }
-        }
-
-        for (seq_no, confidence) in final_refs {
-            let source_id: Option<String> =
-                sqlx::query_scalar("SELECT id FROM sources WHERE document_id = ?1 AND seq_no = ?2")
-                    .bind(document_id)
-                    .bind(seq_no)
-                    .fetch_optional(&mut *tx)
-                    .await?;
-
-            sqlx::query(
-                "INSERT INTO block_sources (id, block_id, source_id, seq_no, confidence)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-            )
-            .bind(uuid::Uuid::new_v4().to_string())
-            .bind(&block.id)
-            .bind(source_id)
-            .bind(seq_no)
-            .bind(confidence)
-            .execute(&mut *tx)
-            .await?;
-        }
+        insert_block(&mut tx, &version_id, position, block, &now).await?;
+        let refs = block_source_refs(block, &source_indexes)?;
+        insert_source_refs(&mut tx, document_id, &block.id, refs).await?;
     }
 
     sqlx::query("UPDATE documents SET updated_at = ?1 WHERE id = ?2")
@@ -245,6 +140,152 @@ pub async fn replace_draft(
     tx.commit().await?;
 
     fetch_draft(state, document_id).await
+}
+
+/// Empty the document's draft, creating it first if needed, and return its id.
+async fn clear_draft_version(
+    tx: &mut Transaction<'_, Sqlite>,
+    document_id: &str,
+    now: &str,
+) -> Result<String, AppError> {
+    let existing: Option<String> =
+        sqlx::query_scalar("SELECT id FROM draft_versions WHERE document_id = ?1")
+            .bind(document_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+
+    let version_id = match existing {
+        Some(id) => {
+            sqlx::query("UPDATE draft_versions SET updated_at = ?1 WHERE id = ?2")
+                .bind(now)
+                .bind(&id)
+                .execute(&mut **tx)
+                .await?;
+            id
+        }
+        None => {
+            let id = uuid::Uuid::new_v4().to_string();
+            sqlx::query(
+                "INSERT INTO draft_versions (id, document_id, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?3)",
+            )
+            .bind(&id)
+            .bind(document_id)
+            .bind(now)
+            .execute(&mut **tx)
+            .await?;
+            id
+        }
+    };
+
+    sqlx::query(
+        "DELETE FROM block_sources
+         WHERE block_id IN (SELECT id FROM blocks WHERE version_id = ?1)",
+    )
+    .bind(&version_id)
+    .execute(&mut **tx)
+    .await?;
+
+    sqlx::query("DELETE FROM blocks WHERE version_id = ?1")
+        .bind(&version_id)
+        .execute(&mut **tx)
+        .await?;
+
+    Ok(version_id)
+}
+
+async fn insert_block(
+    tx: &mut Transaction<'_, Sqlite>,
+    version_id: &str,
+    position: usize,
+    block: &DraftBlockInput,
+    now: &str,
+) -> Result<(), AppError> {
+    let content = serde_json::to_string(&block.content)
+        .map_err(|error| AppError::BadRequest(format!("invalid block content: {error}")))?;
+
+    sqlx::query(
+        "INSERT INTO blocks
+            (id, version_id, position, block_type, content, origin, provenance_locked, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
+    )
+    .bind(&block.id)
+    .bind(version_id)
+    .bind(position as i64)
+    .bind(&block.block_type)
+    .bind(content)
+    .bind(&block.origin)
+    .bind(if block.provenance_locked { 1_i64 } else { 0_i64 })
+    .bind(now)
+    .execute(&mut **tx)
+    .await?;
+
+    Ok(())
+}
+
+/// The sources given for a block, plus likely matches unless they are locked.
+fn block_source_refs(
+    block: &DraftBlockInput,
+    source_indexes: &[SourceIndex],
+) -> Result<BTreeMap<i64, Option<f64>>, AppError> {
+    let block_text = provenance::block_text(&block.content);
+    let scores = provenance::score_block(&block_text, source_indexes);
+    let confidence_by_seq: BTreeMap<i64, f64> = scores
+        .iter()
+        .map(|source| (source.seq_no, source.confidence))
+        .collect();
+
+    let mut final_refs: BTreeMap<i64, Option<f64>> = BTreeMap::new();
+    for seq_no in &block.sources {
+        if *seq_no < 1 {
+            return Err(AppError::BadRequest(
+                "source numbers must be positive".to_string(),
+            ));
+        }
+        final_refs
+            .entry(*seq_no)
+            .or_insert_with(|| confidence_by_seq.get(seq_no).copied());
+    }
+
+    if !block.provenance_locked {
+        for source in provenance::auto_matches(&block_text, source_indexes) {
+            final_refs
+                .entry(source.seq_no)
+                .or_insert(Some(source.confidence));
+        }
+    }
+
+    Ok(final_refs)
+}
+
+async fn insert_source_refs(
+    tx: &mut Transaction<'_, Sqlite>,
+    document_id: &str,
+    block_id: &str,
+    refs: BTreeMap<i64, Option<f64>>,
+) -> Result<(), AppError> {
+    for (seq_no, confidence) in refs {
+        let source_id: Option<String> =
+            sqlx::query_scalar("SELECT id FROM sources WHERE document_id = ?1 AND seq_no = ?2")
+                .bind(document_id)
+                .bind(seq_no)
+                .fetch_optional(&mut **tx)
+                .await?;
+
+        sqlx::query(
+            "INSERT INTO block_sources (id, block_id, source_id, seq_no, confidence)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+        )
+        .bind(uuid::Uuid::new_v4().to_string())
+        .bind(block_id)
+        .bind(source_id)
+        .bind(seq_no)
+        .bind(confidence)
+        .execute(&mut **tx)
+        .await?;
+    }
+
+    Ok(())
 }
 
 fn refresh_attribution_footers(blocks: &mut [DraftBlockInput], source_indexes: &[SourceIndex]) {

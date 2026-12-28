@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     db::{self, LOCAL_TENANT_ID},
+    draft_store::ensure_document,
     error::AppError,
     extract::SourceKind,
     models::{Extraction, Source},
@@ -413,21 +414,6 @@ async fn fetch_source(state: &AppState, id: &str) -> Result<Source, AppError> {
     .fetch_optional(&state.pool)
     .await?
     .ok_or(AppError::NotFound("source"))
-}
-
-async fn ensure_document(state: &AppState, id: &str) -> Result<(), AppError> {
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM documents WHERE id = ?1 AND deleted_at IS NULL)",
-    )
-    .bind(id)
-    .fetch_one(&state.pool)
-    .await?;
-
-    if exists {
-        Ok(())
-    } else {
-        Err(AppError::NotFound("document"))
-    }
 }
 
 async fn touch_document(state: &AppState, document_id: &str) -> Result<(), AppError> {

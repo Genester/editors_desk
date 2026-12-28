@@ -149,15 +149,14 @@ fn binary_response(
     content_type: &'static str,
     body: Vec<u8>,
 ) -> Result<Response, AppError> {
-    let disposition: HeaderValue = format!("attachment; filename=\"{filename}\"")
-        .parse()
-        .unwrap_or_else(|_| HeaderValue::from_static("attachment"));
-
     Ok((
         StatusCode::OK,
         [
             (header::CONTENT_TYPE, HeaderValue::from_static(content_type)),
-            (header::CONTENT_DISPOSITION, disposition),
+            (
+                header::CONTENT_DISPOSITION,
+                super::content_disposition("attachment", filename),
+            ),
         ],
         body,
     )

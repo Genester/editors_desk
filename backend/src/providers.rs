@@ -96,10 +96,11 @@ pub async fn test_vision(config: &VisionConfig) -> Result<String> {
     let messages = json!([
         { "role": "user", "content": "Reply with the single word OK." }
     ]);
-    post_chat(config, messages, 8).await
+    Ok(post_chat(config, messages, 8).await?.text)
 }
 
-pub async fn ocr(config: &VisionConfig, image_bytes: &[u8]) -> Result<String> {
+/// Read the text in an image. `truncated` is set when the text stops part-way.
+pub async fn ocr(config: &VisionConfig, image_bytes: &[u8]) -> Result<ChatReply> {
     let (jpeg, mime) = prepare_image(image_bytes)?;
     let encoded = base64::engine::general_purpose::STANDARD.encode(&jpeg);
     let data_url = format!("data:{mime};base64,{encoded}");
@@ -118,8 +119,11 @@ pub async fn ocr(config: &VisionConfig, image_bytes: &[u8]) -> Result<String> {
         }
     ]);
 
-    let text = post_chat(config, messages, 4096).await?;
-    Ok(crate::extract::normalize_ocr(&text))
+    let reply = post_chat(config, messages, 4096).await?;
+    Ok(ChatReply {
+        text: crate::extract::normalize_ocr(&reply.text),
+        truncated: reply.truncated,
+    })
 }
 
 pub async fn transcribe_remote(
@@ -213,8 +217,8 @@ fn prepare_image(bytes: &[u8]) -> Result<(Vec<u8>, &'static str)> {
     Ok((jpeg, "image/jpeg"))
 }
 
-async fn post_chat(config: &VisionConfig, messages: Value, max_tokens: u32) -> Result<String> {
-    chat(
+async fn post_chat(config: &VisionConfig, messages: Value, max_tokens: u32) -> Result<ChatReply> {
+    chat_reply(
         &ChatConfig {
             base_url: config.base_url.clone(),
             model: config.model.clone(),
@@ -306,14 +310,31 @@ fn extract_content(value: &Value) -> Option<String> {
     None
 }
 
+/// Remove a code fence around the whole reply, but keep fences that belong to it.
 fn strip_code_fences(text: &str) -> &str {
-    let trimmed = text.trim();
-    if let Some(rest) = trimmed.strip_prefix("```") {
-        let rest = rest.strip_prefix("text").unwrap_or(rest);
-        let rest = rest.strip_prefix('\n').unwrap_or(rest);
+    let text = text.trim();
+    let Some(rest) = text.strip_prefix("```") else {
+        return text;
+    };
+    let Some((tag, inner)) = rest.split_once('\n') else {
         return rest.strip_suffix("```").unwrap_or(rest).trim();
+    };
+
+    let is_fence = |line: &str| line.trim_start().starts_with("```");
+    let fences = inner.lines().filter(|line| is_fence(line)).count();
+    let tag = tag.trim_matches(|character: char| character == '`' || character.is_whitespace());
+    let is_markdown = tag.eq_ignore_ascii_case("markdown") || tag.eq_ignore_ascii_case("md");
+    let last_is_fence = inner.lines().last().is_some_and(is_fence);
+
+    // Without a Markdown tag, other fences mean the reply starts with a code block.
+    // A reply that was cut off has no closing fence.
+    if !(is_markdown || fences == 0 || (fences == 1 && last_is_fence)) {
+        return text;
     }
-    trimmed
+    if fences % 2 == 1 && last_is_fence {
+        return inner.rsplit_once('\n').map_or("", |(body, _)| body).trim();
+    }
+    inner.trim()
 }
 
 async fn profile(state: &AppState, capability: &str) -> Result<Option<ProfileRow>> {
@@ -453,6 +474,27 @@ mod tests {
             "not a url",
         ] {
             assert!(!is_local(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn unwraps_replies_without_breaking_code_blocks() {
+        for (reply, expected) in [
+            ("plain", "plain"),
+            ("```\nplain\n```", "plain"),
+            ("```text\nplain\n```", "plain"),
+            ("```markdown\n# Title\n\nBody\n```", "# Title\n\nBody"),
+            ("```md\nA\n```js\nx\n```\nB\n```", "A\n```js\nx\n```\nB"),
+            // Cut off before the closing fence.
+            ("```markdown\n# Title\n\nBo", "# Title\n\nBo"),
+            // Starts with a code block of its own.
+            ("```js\nx\n```\nText", "```js\nx\n```\nText"),
+            (
+                "```\nx\n```\nText\n```\ny\n```",
+                "```\nx\n```\nText\n```\ny\n```",
+            ),
+        ] {
+            assert_eq!(strip_code_fences(reply), expected, "{reply:?}");
         }
     }
 }

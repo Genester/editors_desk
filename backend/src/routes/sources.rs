@@ -126,10 +126,7 @@ pub async fn file(
     let content_type: HeaderValue = mime
         .parse()
         .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
-    let safe_name = source.original_name.replace(['"', '\r', '\n'], "_");
-    let disposition: HeaderValue = format!("inline; filename=\"{safe_name}\"")
-        .parse()
-        .unwrap_or_else(|_| HeaderValue::from_static("inline"));
+    let disposition = super::content_disposition("inline", &source.original_name);
 
     Ok((
         [

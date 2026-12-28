@@ -1541,3 +1541,41 @@ async fn document_detail_snapshots_titles_and_health() {
     let (status, health) = send(&state, get("/api/health")).await;
     assert_eq!((status, &health["status"]), (StatusCode::OK, &json!("ok")));
 }
+
+#[tokio::test]
+async fn image_text_that_was_cut_off_carries_a_warning() {
+    let (state, _dir) = setup().await;
+    let id = create_document(&state, "Long page").await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let mock = Router::new().route(
+        "/v1/chat/completions",
+        post(async || {
+            Json(json!({ "choices": [{
+                "message": { "content": "First half" }, "finish_reason": "length"
+            }] }))
+        }),
+    );
+    tokio::spawn(async move { axum::serve(listener, mock).await.unwrap() });
+    let provider = json!({ "base_url": format!("http://{address}/v1"), "model": "m" });
+    send(
+        &state,
+        json_request("PUT", "/api/settings/providers/vision", provider),
+    )
+    .await;
+
+    let uploaded = json(upload(&state, &id, "scan.png", "image/png", &png()).await).await;
+    let source = wait_for_source(&state, uploaded[0]["id"].as_str().unwrap()).await;
+    assert_eq!(source["status"], "ready");
+    assert!(source["error"].as_str().unwrap().contains("end is missing"));
+}
+
+#[tokio::test]
+async fn upload_limit_can_be_raised() {
+    let (state, _dir) = setup_with(|config| config.max_file_bytes = 30 * 1024 * 1024).await;
+    let id = create_document(&state, "Large").await;
+    let mut pdf = b"%PDF-1.7\n".to_vec();
+    pdf.resize(27 * 1024 * 1024, b' ');
+    let response = upload(&state, &id, "large.pdf", "application/pdf", &pdf).await;
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+}

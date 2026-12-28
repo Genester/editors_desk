@@ -96,13 +96,20 @@ async fn process_extract(state: &AppState, job: &Job) -> Result<()> {
 
     let path = state.storage.resolve(&source.storage_path);
 
+    let mut warning = None;
     let extracted = match kind {
         SourceKind::Image => {
             let bytes = state.storage.read(&source.storage_path).await?;
             let config = providers::vision_config(state).await?;
-            let text = providers::ocr(&config, &bytes).await?;
+            let reply = providers::ocr(&config, &bytes).await?;
+            if reply.truncated {
+                warning = Some(
+                    "The image has more text than the model could return, so the end is missing. \
+                     Split the image into smaller parts and upload those.",
+                );
+            }
             Extracted {
-                text,
+                text: reply.text,
                 method: "ocr",
                 model: Some(config.model),
                 page_count: None,
@@ -185,10 +192,12 @@ async fn process_extract(state: &AppState, job: &Job) -> Result<()> {
 
     sqlx::query(
         "UPDATE sources
-         SET status = 'ready', error = NULL, duration_ms = COALESCE(?1, duration_ms),
-             page_count = ?2, updated_at = ?3
-         WHERE id = ?4",
+         SET status = 'ready', error = ?1, duration_ms = COALESCE(?2, duration_ms),
+             page_count = ?3, updated_at = ?4
+         WHERE id = ?5",
     )
+    // A ready source can still carry a warning.
+    .bind(warning)
     .bind(duration_ms)
     .bind(extracted.page_count)
     .bind(&now)

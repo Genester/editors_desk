@@ -78,10 +78,10 @@ Open <http://localhost:5173>. Vite proxies `/api` to the backend.
 | `ALLOWED_HOSTS` | unset | backend (extra host names to accept, comma-separated; `localhost` and IP addresses always work) |
 | `BIND_ADDRESS` | `127.0.0.1` | Docker Compose (address the container port is published on; the app warns at startup if other devices can reach it) |
 | `EDITORS_DESK_DATA_DIR` | OS data dir: `~/.local/share/editors-desk` (Linux), `~/Library/Application Support/editors-desk` (macOS) | backend |
-| `MAX_FILE_BYTES` | `20971520` (20 MB) | backend |
-| `MAX_SOURCES_PER_DOCUMENT` | `50` | backend |
-| `MAX_PDF_PAGES` | `300` | backend |
-| `MAX_AUDIO_SECONDS` | `3600` | backend |
+| `MAX_FILE_BYTES` | `20971520` (20 MB) | backend (also passed through by Docker Compose) |
+| `MAX_SOURCES_PER_DOCUMENT` | `50` | backend (also passed through by Docker Compose) |
+| `MAX_PDF_PAGES` | `300` | backend (also passed through by Docker Compose) |
+| `MAX_AUDIO_SECONDS` | `3600` | backend (also passed through by Docker Compose) |
 | `CHAT_BASE_URL` / `CHAT_MODEL` / `CHAT_API_KEY` | unset | backend (AI writing; falls back to the vision provider or `OPENAI_*`) |
 | `VISION_BASE_URL` / `OPENAI_BASE_URL` | unset | backend (env fallback for OCR) |
 | `VISION_MODEL` / `OPENAI_MODEL` | `gpt-4o-mini` | backend |

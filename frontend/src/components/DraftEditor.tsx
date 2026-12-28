@@ -33,6 +33,7 @@ import {
   type SnapshotSummary,
   type Source,
 } from '../api'
+import { applyRewrite } from '../lib/applyRewrite'
 import { DiffDialog, HistoryDialog, OrganizeDialog } from './AIDialogs'
 
 export type OutlineItem = {
@@ -227,6 +228,8 @@ export const DraftEditor = forwardRef(function DraftEditor(
   ref,
 ) {
   const [status, setStatus] = useState<SaveStatus>('idle')
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [wordCount, setWordCount] = useState(0)
   const [selection, setSelection] = useState<SelectionInfo | null>(null)
   const [copied, setCopied] = useState(false)
@@ -310,6 +313,8 @@ export const DraftEditor = forwardRef(function DraftEditor(
       EnsureBlockIds,
     ],
     content: { type: 'doc', content: [{ type: 'paragraph' }] },
+    // Read-only until the draft has loaded; anything typed earlier would be lost.
+    editable: false,
     editorProps: {
       attributes: { class: 'prose-editor', 'aria-label': 'Draft editor' },
     },
@@ -336,6 +341,8 @@ export const DraftEditor = forwardRef(function DraftEditor(
 
         editor.commands.setContent(content, { emitUpdate: false })
         loadedRef.current = true
+        editor.setEditable(true, false)
+        setLoadFailed(false)
         setWordCount(countWords(editor.getText()))
         setSelection(readSelection(editor))
         onOutlineChangeRef.current?.(readOutline(editor))
@@ -343,6 +350,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
       })
       .catch((error: unknown) => {
         if (!cancelled) {
+          setLoadFailed(true)
           onError(error instanceof Error ? error.message : String(error))
         }
       })
@@ -350,7 +358,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
     return () => {
       cancelled = true
     }
-  }, [documentId, editor, onError])
+  }, [documentId, editor, onError, loadAttempt])
 
   useEffect(() => {
     return () => {
@@ -370,6 +378,10 @@ export const DraftEditor = forwardRef(function DraftEditor(
     () => ({
       insertSource(seqNo: number, text: string) {
         if (!editor) return
+        if (!loadedRef.current) {
+          onError('The draft has not loaded yet, so the source was not inserted.')
+          return
+        }
         const paragraphs = sourceParagraphs(text)
 
         const nodes = paragraphs.map((part) => ({
@@ -425,7 +437,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
         return editor?.getText() ?? ''
       },
     }),
-    [editor],
+    [editor, onError],
   )
 
   function applyProvenance(origin: SelectionInfo['origin'], linked: number[]) {
@@ -808,9 +820,7 @@ export const DraftEditor = forwardRef(function DraftEditor(
         if (!node) {
           throw new Error('The block changed while the suggestion was open. Try again.')
         }
-        const content = change.suggested ? editor.schema.text(change.suggested) : null
-        const replacement = node.type.create({ ...node.attrs }, content)
-        transaction.replaceWith(change.pos, change.pos + node.nodeSize, replacement)
+        applyRewrite(transaction, change.pos, change.suggested)
       }
       editor.view.dispatch(transaction)
       setSuggestion(null)
@@ -855,6 +865,25 @@ export const DraftEditor = forwardRef(function DraftEditor(
   const unresolved = selection
     ? selection.sources.filter((seqNo) => !sources.some((source) => source.seq_no === seqNo))
     : []
+
+  if (loadFailed) {
+    return (
+      <section className="editor-shell" aria-label="Draft">
+        <div className="ai-notice" role="alert">
+          <span>
+            This draft could not be loaded. Editing is off so that nothing you write is lost.
+          </span>
+          <button
+            type="button"
+            className="link small"
+            onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+          >
+            Try again
+          </button>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section className="editor-shell" aria-label="Draft">

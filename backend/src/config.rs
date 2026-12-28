@@ -7,6 +7,8 @@ pub struct Config {
     pub data_dir: PathBuf,
     pub host: String,
     pub port: u16,
+    /// Extra host names the app may be opened under, besides localhost and IPs.
+    pub allowed_hosts: Vec<String>,
     pub max_file_bytes: u64,
     pub max_sources_per_document: i64,
     pub max_pdf_pages: u32,
@@ -23,6 +25,7 @@ impl Config {
                 .unwrap_or_else(|_| default_data_dir()),
             host: std::env::var("HOST").unwrap_or_else(|_| "127.0.0.1".to_string()),
             port: env_parse("PORT", 8080),
+            allowed_hosts: parse_list(&std::env::var("ALLOWED_HOSTS").unwrap_or_default()),
             max_file_bytes: env_parse("MAX_FILE_BYTES", 20 * 1024 * 1024),
             max_sources_per_document: env_parse("MAX_SOURCES_PER_DOCUMENT", 50),
             max_pdf_pages: env_parse("MAX_PDF_PAGES", 300),
@@ -48,6 +51,15 @@ fn default_data_dir() -> PathBuf {
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("editors-desk")
+}
+
+fn parse_list(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 fn env_parse<T>(key: &str, default: T) -> T

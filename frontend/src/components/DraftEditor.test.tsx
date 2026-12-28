@@ -231,6 +231,94 @@ describe('DraftEditor', () => {
     expect(createSnapshot).toHaveBeenCalledWith('doc-1', 'before AI rewrite')
   })
 
+  it('keeps links and bold when a rewrite is accepted', async () => {
+    vi.mocked(getDraft).mockResolvedValue({
+      version_id: 'version-1',
+      updated_at: '2026-01-01T00:00:00Z',
+      blocks: [
+        {
+          id: 'block-1',
+          position: 0,
+          block_type: 'paragraph',
+          content: {
+            type: 'paragraph',
+            attrs: { blockId: 'block-1' },
+            content: [
+              { type: 'text', text: 'See ' },
+              {
+                type: 'text',
+                text: 'the report',
+                marks: [{ type: 'link', attrs: { href: 'https://example.com' } }, { type: 'bold' }],
+              },
+              { type: 'text', text: ' it are good.' },
+            ],
+          },
+          origin: 'new',
+          sources: [],
+        },
+      ],
+    })
+    vi.mocked(rewriteBlock).mockResolvedValue({ rewritten: 'See the report it is good.' })
+
+    const user = userEvent.setup()
+    render(
+      <DraftEditor
+        documentId="doc-1"
+        title="Draft"
+        sources={[source]}
+        onRevealSource={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+    await waitFor(() =>
+      expect(document.querySelector('.ProseMirror')).toHaveTextContent('the report'),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Fix grammar' }))
+    await user.click(await screen.findByRole('button', { name: 'Accept rewrite' }))
+    await waitFor(() =>
+      expect(document.querySelector('.ProseMirror')).toHaveTextContent(
+        'See the report it is good.',
+      ),
+    )
+    expect(document.querySelector('.ProseMirror a strong')).toHaveTextContent('the report')
+  })
+
+  it('blocks editing after a failed load and recovers on retry', async () => {
+    vi.mocked(saveDraft).mockClear()
+    vi.mocked(getDraft).mockRejectedValueOnce(new Error('boom'))
+    const onError = vi.fn()
+    const ref = createRef<DraftEditorHandle>()
+    const user = userEvent.setup()
+    render(
+      <DraftEditor
+        ref={ref}
+        documentId="doc-1"
+        title="Draft"
+        sources={[source]}
+        onRevealSource={vi.fn()}
+        onError={onError}
+      />,
+    )
+
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    expect(onError).toHaveBeenCalledWith('boom')
+    expect(document.querySelector('.ProseMirror')).toBeNull()
+    expect(screen.queryByText('Saved')).toBeNull()
+
+    act(() => ref.current?.insertSource(1, 'lost words'))
+    expect(onError).toHaveBeenLastCalledWith(expect.stringContaining('not inserted'))
+
+    await user.click(retry)
+    await waitFor(() =>
+      expect(document.querySelector('.ProseMirror')).toHaveAttribute('contenteditable', 'true'),
+    )
+    act(() => ref.current?.insertSource(1, 'kept words'))
+    expect(document.querySelector('.ProseMirror')).toHaveTextContent('kept words')
+    expect(document.querySelector('.ProseMirror')).not.toHaveTextContent('lost words')
+    await waitFor(() => expect(saveDraft).toHaveBeenCalled(), { timeout: 3000 })
+  })
+
   it('fixes grammar across the whole document and applies all changes', async () => {
     vi.mocked(getDraft).mockResolvedValue({
       version_id: 'version-1',

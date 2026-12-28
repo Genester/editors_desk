@@ -227,12 +227,29 @@ async fn post_chat(config: &VisionConfig, messages: Value, max_tokens: u32) -> R
     .await
 }
 
+pub struct ChatReply {
+    pub text: String,
+    /// The model hit its output limit, so `text` stops part-way.
+    pub truncated: bool,
+}
+
 pub async fn chat(
     config: &ChatConfig,
     messages: Value,
     max_tokens: u32,
     temperature: f32,
 ) -> Result<String> {
+    Ok(chat_reply(config, messages, max_tokens, temperature)
+        .await?
+        .text)
+}
+
+pub async fn chat_reply(
+    config: &ChatConfig,
+    messages: Value,
+    max_tokens: u32,
+    temperature: f32,
+) -> Result<ChatReply> {
     let client = client()?;
     let mut request = client
         .post(endpoint(&config.base_url, "chat/completions"))
@@ -261,7 +278,10 @@ pub async fn chat(
     if cleaned.is_empty() {
         bail!("provider returned empty text");
     }
-    Ok(cleaned.to_string())
+    Ok(ChatReply {
+        text: cleaned.to_string(),
+        truncated: value["choices"][0]["finish_reason"] == "length",
+    })
 }
 
 fn extract_content(value: &Value) -> Option<String> {

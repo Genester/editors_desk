@@ -23,8 +23,9 @@ WHISPER_DIR ?= $(DATA_DIR)/tools/whisper
 WHISPER_MODEL ?= ggml-base.en.bin
 BACKUP_DIR ?= $(HOME)/.local/share/editors-desk-backups
 DOCKER_TARGET ?= runtime
-# Keep in sync with @playwright/test in frontend/package.json.
-PLAYWRIGHT_IMAGE ?= mcr.microsoft.com/playwright:v1.66.0-noble
+# The image must match the installed Playwright, so take the version from there.
+PLAYWRIGHT_VERSION := $(shell sed -n 's/.*"@playwright\/test": *"[^0-9]*\([0-9.]*\)".*/\1/p' frontend/package.json)
+PLAYWRIGHT_IMAGE ?= mcr.microsoft.com/playwright:v$(PLAYWRIGHT_VERSION)-noble
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \

@@ -3,7 +3,7 @@ use sqlx::FromRow;
 use tokio::time::{Duration, sleep};
 
 use crate::{
-    audio,
+    audio, db,
     extract::{self, Extracted, SourceKind},
     providers,
     state::AppState,
@@ -139,7 +139,7 @@ async fn process_extract(state: &AppState, job: &Job) -> Result<()> {
     };
 
     let now = chrono::Utc::now().to_rfc3339();
-    let mut tx = state.pool.begin().await?;
+    let mut tx = db::begin_write(&state.pool).await?;
 
     sqlx::query(
         "INSERT INTO extractions (id, source_id, method, text, language, model, created_at)
@@ -216,7 +216,7 @@ async fn process_extract(state: &AppState, job: &Job) -> Result<()> {
 
 async fn mark_failed(state: &AppState, job: &Job, message: &str) -> Result<()> {
     let now = chrono::Utc::now().to_rfc3339();
-    let mut tx = state.pool.begin().await?;
+    let mut tx = db::begin_write(&state.pool).await?;
 
     if let Some(source_id) = &job.source_id {
         sqlx::query(

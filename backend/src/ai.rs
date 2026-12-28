@@ -85,12 +85,12 @@ pub async fn generate(
         }
     ]);
 
-    let markdown = providers::chat(&config, messages, 4000, 0.4)
+    let reply = providers::chat_reply(&config, messages, 4000, 0.4)
         .await
         .map_err(|error| AppError::Upstream(format!("AI draft generation failed: {error:#}")))?;
 
     let valid: HashSet<i64> = context.seqs.iter().copied().collect();
-    let (mut blocks, unknown) = markdown_to_blocks(&markdown, &valid);
+    let (mut blocks, unknown) = markdown_to_blocks(&reply.text, &valid);
 
     if blocks.is_empty() {
         return Err(AppError::Upstream(
@@ -104,6 +104,11 @@ pub async fn generate(
     let draft = draft_store::replace_draft(state, document_id, &blocks).await?;
 
     let mut warnings = context.warnings;
+    if reply.truncated {
+        warnings.push(
+            "The model reached its output limit, so the end of the draft is missing.".to_string(),
+        );
+    }
     for seq_no in unknown {
         warnings.push(format!("Unknown citation [{seq_no}] was dropped."));
     }
@@ -254,11 +259,18 @@ pub async fn rewrite(
         }
     ]);
 
-    let rewritten = providers::chat(&config, messages, 1200, 0.2)
+    let reply = providers::chat_reply(&config, messages, rewrite_max_tokens(text), 0.2)
         .await
         .map_err(|error| AppError::Upstream(format!("AI rewrite failed: {error:#}")))?;
 
-    let rewritten = rewritten.trim().trim_matches('"').trim().to_string();
+    if reply.truncated {
+        return Err(AppError::Upstream(
+            "The model reached its output limit before finishing this block, so the rewrite was discarded. Split the block and try again."
+                .to_string(),
+        ));
+    }
+
+    let rewritten = reply.text.trim().trim_matches('"').trim().to_string();
 
     if rewritten.is_empty() {
         return Err(AppError::Upstream(
@@ -267,6 +279,12 @@ pub async fn rewrite(
     }
 
     Ok(rewritten)
+}
+
+/// Room for a rewrite as long as the original, at a cautious two characters per
+/// token, within what common models accept.
+fn rewrite_max_tokens(text: &str) -> u32 {
+    (text.chars().count() as u32 / 2 + 400).clamp(1200, 6400)
 }
 
 async fn collect_sources(state: &AppState, document_id: &str) -> Result<SourceContext, AppError> {

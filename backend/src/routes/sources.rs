@@ -8,7 +8,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::{
-    db::LOCAL_TENANT_ID,
+    db::{self, LOCAL_TENANT_ID},
     error::AppError,
     extract::SourceKind,
     models::{Extraction, Source},
@@ -205,7 +205,7 @@ pub async fn retry(
     }
 
     let now = chrono::Utc::now().to_rfc3339();
-    let mut tx = state.pool.begin().await?;
+    let mut tx = db::begin_write(&state.pool).await?;
 
     sqlx::query(
         "UPDATE sources SET status = 'processing', error = NULL, updated_at = ?1 WHERE id = ?2",
@@ -287,7 +287,7 @@ async fn insert_source(
     let original_name: String = filename.chars().take(255).collect();
     let now = chrono::Utc::now().to_rfc3339();
 
-    let mut tx = state.pool.begin().await?;
+    let mut tx = db::begin_write(&state.pool).await?;
 
     let seq_no: i64 = sqlx::query_scalar(
         "SELECT COALESCE(MAX(seq_no), 0) + 1 FROM sources WHERE document_id = ?1",

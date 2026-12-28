@@ -218,7 +218,9 @@ Makefile                dev/check/test/e2e/package/backup/restore/docker
 
 - No TLS/reverse-proxy guidance for exposing beyond loopback; startup warning for
   non-loopback binding is documented but not implemented.
-- No auth/CSRF because the app assumes loopback; CORS is a fixed allowlist.
+- No auth because the app assumes loopback. Requests with an unknown `Host` or a
+  foreign `Origin` are refused (`ALLOWED_HOSTS` adds names); CORS is a fixed
+  allowlist.
 - No security headers (CSP, HSTS, etc.) on the embedded UI.
 - Secrets live in a `0600` JSON file; no OS keyring or encryption at rest.
 - AGPL-3.0 `LICENSE` added; still no privacy policy, terms, or third-party
@@ -347,7 +349,7 @@ Makefile                dev/check/test/e2e/package/backup/restore/docker
   `make docker-up` works; the runtime image is `debian:trixie-slim` to match the
   `rust:1.100-slim` builder's glibc.
 - **Playwright runs in Docker** via `make e2e` (official
-  `mcr.microsoft.com/playwright:v1.66.0-noble`, which has arm64 images), so the
+  `mcr.microsoft.com/playwright:v1.66.1-noble`, which has arm64 images), so the
   host still does not need Chromium libraries. Keep the image tag in sync with
   `@playwright/test` in `frontend/package.json`.
 - `cmake` is not installed system-wide, so host Whisper setup

@@ -102,6 +102,39 @@ describe('SettingsDialog', () => {
     expect(testProvider).toHaveBeenCalledWith('vision')
   })
 
+  it('asks for consent and a key again when the server changes', async () => {
+    vi.mocked(listProviders).mockResolvedValue([
+      {
+        capability: 'vision',
+        base_url: 'https://api.example.com/v1',
+        model: 'gpt-4o-mini',
+        has_key: true,
+        local: false,
+        consent: true,
+      },
+    ])
+
+    const user = userEvent.setup()
+    render(<SettingsDialog onClose={onClose} onError={onError} />)
+    const baseUrl = await screen.findByDisplayValue('https://api.example.com/v1')
+    const consent = screen.getByLabelText(/I understand images will be sent/i)
+    const apiKey = screen.getByLabelText('API key')
+    expect(consent).toBeChecked()
+
+    await user.type(baseUrl, '/beta')
+    expect(consent).toBeChecked()
+    expect(apiKey).toHaveAttribute('placeholder', expect.stringContaining('saved'))
+
+    await user.clear(baseUrl)
+    await user.type(baseUrl, 'https://other.example/v1')
+    expect(consent).not.toBeChecked()
+    expect(apiKey).toHaveAttribute('placeholder', 'sk-…')
+
+    await user.clear(baseUrl)
+    await user.type(baseUrl, 'https://api.example.com/v1')
+    expect(consent).toBeChecked()
+  })
+
   it('closes on Escape', async () => {
     const user = userEvent.setup()
     render(<SettingsDialog onClose={onClose} onError={onError} />)

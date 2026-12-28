@@ -319,6 +319,61 @@ describe('DraftEditor', () => {
     await waitFor(() => expect(saveDraft).toHaveBeenCalled(), { timeout: 3000 })
   })
 
+  it('keeps a source change made while a save is running', async () => {
+    const draft = {
+      version_id: 'version-1',
+      updated_at: '2026-01-01T00:00:00Z',
+      blocks: [
+        {
+          id: 'block-1',
+          position: 0,
+          block_type: 'paragraph',
+          content: {
+            type: 'paragraph',
+            attrs: { blockId: 'block-1' },
+            content: [{ type: 'text', text: 'hello' }],
+          },
+          origin: 'new' as const,
+          sources: [],
+        },
+      ],
+    }
+    vi.mocked(getDraft).mockResolvedValue(draft)
+    vi.mocked(saveDraft).mockClear()
+    let finishSave: (saved: typeof draft) => void = () => {}
+    vi.mocked(saveDraft).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishSave = resolve
+        }),
+    )
+
+    const ref = createRef<DraftEditorHandle>()
+    const user = userEvent.setup()
+    render(
+      <DraftEditor
+        ref={ref}
+        documentId="doc-1"
+        title="Draft"
+        sources={[source]}
+        onRevealSource={vi.fn()}
+        onError={vi.fn()}
+      />,
+    )
+    await waitFor(() => expect(document.querySelector('.ProseMirror')).toHaveTextContent('hello'))
+
+    act(() => ref.current?.insertSource(1, 'extra'))
+    await waitFor(() => expect(saveDraft).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    act(() => ref.current?.scrollToBlock('block-1'))
+    await user.click(screen.getByTitle(/Toggle source 1/))
+
+    await act(async () => finishSave(draft))
+    expect(document.querySelector('.ProseMirror p')).toHaveAttribute('data-sources', '1')
+
+    await waitFor(() => expect(saveDraft).toHaveBeenCalledTimes(2), { timeout: 3000 })
+    expect(vi.mocked(saveDraft).mock.calls[1][1][0].sources).toEqual([1])
+  })
+
   it('fixes grammar across the whole document and applies all changes', async () => {
     vi.mocked(getDraft).mockResolvedValue({
       version_id: 'version-1',

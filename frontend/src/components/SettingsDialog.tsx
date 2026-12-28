@@ -20,6 +20,14 @@ const DEFAULTS = {
   model: 'gpt-4o-mini',
 }
 
+function sameServer(left: string, right: string): boolean {
+  try {
+    return new URL(left.trim()).origin === new URL(right.trim()).origin
+  } catch {
+    return false
+  }
+}
+
 export function SettingsDialog({ onClose, onError }: Props) {
   const { theme, setTheme } = useTheme()
   const [providers, setProviders] = useState<ProviderView[]>([])
@@ -31,6 +39,17 @@ export function SettingsDialog({ onClose, onError }: Props) {
   const [hasKey, setHasKey] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+
+  const saved = providers.find((provider) => provider.capability === 'vision')
+  const keyIsForThisServer = hasKey && saved !== undefined && sameServer(saved.base_url, baseUrl)
+
+  // Consent and the saved key belong to one server, so a new address starts without them.
+  function changeBaseUrl(next: string) {
+    if (!sameServer(baseUrl, next)) {
+      setConsent(saved !== undefined && sameServer(saved.base_url, next) && saved.consent)
+    }
+    setBaseUrl(next)
+  }
 
   const load = useCallback(async () => {
     try {
@@ -162,7 +181,7 @@ export function SettingsDialog({ onClose, onError }: Props) {
               <input
                 autoFocus
                 value={baseUrl}
-                onChange={(event) => setBaseUrl(event.target.value)}
+                onChange={(event) => changeBaseUrl(event.target.value)}
                 placeholder="https://api.openai.com/v1"
                 required
               />
@@ -182,7 +201,7 @@ export function SettingsDialog({ onClose, onError }: Props) {
                 type="password"
                 value={apiKey}
                 onChange={(event) => setApiKey(event.target.value)}
-                placeholder={hasKey ? '•••••• (saved)' : 'sk-…'}
+                placeholder={keyIsForThisServer ? '•••••• (saved)' : 'sk-…'}
                 autoComplete="off"
               />
             </label>

@@ -4,7 +4,7 @@ use anyhow::{Context, Result, bail};
 use base64::Engine;
 use serde_json::{Value, json};
 use sqlx::FromRow;
-use url::Url;
+use url::{Host, Url};
 
 use crate::{
     db::LOCAL_TENANT_ID,
@@ -349,13 +349,16 @@ async fn ensure_consent(state: &AppState, profile_id: &str, base_url: &str) -> R
 }
 
 pub fn is_local(base_url: &str) -> bool {
-    Url::parse(base_url)
-        .ok()
-        .and_then(|url| url.host_str().map(str::to_string))
-        .map(|host| {
-            host == "localhost" || host == "::1" || host == "0.0.0.0" || host.starts_with("127.")
-        })
-        .unwrap_or(false)
+    let Ok(url) = Url::parse(base_url) else {
+        return false;
+    };
+    // Compare parsed addresses: "127.evil.example" is an ordinary domain name.
+    match url.host() {
+        Some(Host::Domain(name)) => name == "localhost",
+        Some(Host::Ipv4(ip)) => ip.is_loopback() || ip.is_unspecified(),
+        Some(Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    }
 }
 
 fn vision_from_env() -> Option<VisionConfig> {
@@ -424,5 +427,32 @@ fn truncate(value: &str, max_chars: usize) -> String {
         let mut result: String = value.chars().take(max_chars).collect();
         result.push('…');
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_loopback_addresses_are_local() {
+        for url in [
+            "http://localhost:1234/v1",
+            "http://127.0.0.1:1234/v1",
+            "http://127.1.2.3/v1",
+            "http://[::1]:1234/v1",
+            "http://0.0.0.0:1234/v1",
+        ] {
+            assert!(is_local(url), "{url}");
+        }
+        for url in [
+            "https://127.evil.example/v1",
+            "https://localhost.evil.example/v1",
+            "https://api.example.com/v1",
+            "http://192.168.1.5/v1",
+            "not a url",
+        ] {
+            assert!(!is_local(url), "{url}");
+        }
     }
 }

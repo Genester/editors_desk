@@ -267,8 +267,9 @@ export const DraftEditor = forwardRef(function DraftEditor(
       savingRef.current = true
       setStatus('saving')
       try {
-        const saved = await saveDraft(documentId, serialize(editor))
-        applyServerProvenance(editor, saved)
+        const sent = serialize(editor)
+        const saved = await saveDraft(documentId, sent)
+        applyServerProvenance(editor, saved, sent)
         setSelection(readSelection(editor))
         setStatus('saved')
       } catch (error) {
@@ -1354,8 +1355,9 @@ function draftToContent(draft: Draft): JSONContent {
   }
 }
 
-function applyServerProvenance(editor: Editor, draft: Draft) {
+function applyServerProvenance(editor: Editor, draft: Draft, sent: DraftBlockInput[]) {
   const byId = new Map(draft.blocks.map((block) => [block.id, block]))
+  const sentById = new Map(sent.map((block) => [block.id, block]))
   const transaction = editor.state.tr
   let changed = false
   const footerUpdates: {
@@ -1374,6 +1376,19 @@ function applyServerProvenance(editor: Editor, draft: Draft) {
     const provenanceLocked = Boolean(block.provenance_locked)
     const currentSources = Array.isArray(node.attrs.sources) ? (node.attrs.sources as number[]) : []
     const currentMatches = readSourceMatches(node.attrs.sourceMatches)
+
+    // Changed while the save was running: this reply is out of date, and the
+    // next save will carry the newer choice.
+    const sentBlock = sentById.get(block.id)
+    if (
+      !sentBlock ||
+      sentBlock.origin !== node.attrs.origin ||
+      Boolean(sentBlock.provenance_locked) !== Boolean(node.attrs.provenanceLocked) ||
+      JSON.stringify(sentBlock.sources) !== JSON.stringify(currentSources)
+    ) {
+      return
+    }
+
     const attrs = {
       ...node.attrs,
       origin: block.origin,

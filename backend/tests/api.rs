@@ -1225,3 +1225,109 @@ async fn truncated_ai_replies_are_not_passed_off_as_complete() {
     .await;
     assert!(generated["warnings"].to_string().contains("output limit"));
 }
+
+#[tokio::test]
+async fn changing_provider_server_drops_key_and_consent() {
+    let (state, _dir) = setup().await;
+    let save = async |body: Value| {
+        let request = json_request("PUT", "/api/settings/providers/chat", body);
+        json(router(state.clone()).oneshot(request).await.unwrap()).await
+    };
+    let first = json!({
+        "base_url": "https://api.first.example/v1",
+        "model": "m",
+        "api_key": "first-key",
+        "consent": true
+    });
+    save(first.clone()).await;
+
+    // Same server, different path and model: nothing to re-confirm.
+    let same = save(json!({ "base_url": "https://api.first.example/v2", "model": "n" })).await;
+    assert_eq!(
+        (&same["has_key"], &same["consent"]),
+        (&json!(true), &json!(true))
+    );
+
+    let moved = save(json!({ "base_url": "https://other.example/v1", "model": "m" })).await;
+    assert_eq!(
+        (&moved["has_key"], &moved["consent"]),
+        (&json!(false), &json!(false))
+    );
+
+    // Consent for the new server does not bring the old key back.
+    save(first).await;
+    save(json!({ "base_url": "https://other.example/v1", "model": "m", "consent": true })).await;
+    let config = editors_desk_backend::providers::chat_config(&state)
+        .await
+        .unwrap();
+    assert_eq!(config.base_url, "https://other.example/v1");
+    assert_eq!(config.api_key, None);
+}
+
+#[tokio::test]
+async fn source_numbers_are_not_reused_after_deletion() {
+    let (state, _dir) = setup().await;
+    let document = create_document(&state, "Numbers").await;
+    let first = json(upload(&state, &document, "a.txt", "text/plain", b"alpha beta").await).await;
+    let first_id = first[0]["id"].as_str().unwrap().to_string();
+    wait_for_source(&state, &first_id).await;
+
+    let uri = format!("/api/documents/{document}/draft");
+    let draft = json!({ "blocks": [{
+        "id": "block-1",
+        "block_type": "paragraph",
+        "origin": "source",
+        "sources": [1],
+        "provenance_locked": true,
+        "content": { "type": "paragraph", "content": [{ "type": "text", "text": "alpha beta" }] }
+    }] });
+    router(state.clone())
+        .oneshot(json_request("PUT", &uri, draft.clone()))
+        .await
+        .unwrap();
+    router(state.clone())
+        .oneshot(delete(&format!("/api/sources/{first_id}")))
+        .await
+        .unwrap();
+
+    let second = json(upload(&state, &document, "b.txt", "text/plain", b"zebra").await).await;
+    assert_eq!(second[0]["seq_no"], 2);
+
+    let saved = json(
+        router(state)
+            .oneshot(json_request("PUT", &uri, draft))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(saved["blocks"][0]["sources"][0]["seq_no"], 1);
+    assert_eq!(saved["blocks"][0]["sources"][0]["resolved"], false);
+}
+
+#[tokio::test]
+async fn text_sources_are_never_served_as_html() {
+    let (state, _dir) = setup().await;
+    let document = create_document(&state, "Types").await;
+    let html = b"<!DOCTYPE html><script>alert(1)</script>";
+
+    for (name, expected) in [
+        ("a.txt", "text/plain; charset=utf-8"),
+        ("a.md", "text/markdown; charset=utf-8"),
+    ] {
+        let source = json(upload(&state, &document, name, "text/html", html).await).await;
+        let id = source[0]["id"].as_str().unwrap();
+        // Uploads from before the fix have the sniffed type stored.
+        sqlx::query("UPDATE sources SET mime = 'text/html' WHERE id = ?1")
+            .bind(id)
+            .execute(&state.pool)
+            .await
+            .unwrap();
+
+        let response = router(state.clone())
+            .oneshot(get(&format!("/api/sources/{id}/file")))
+            .await
+            .unwrap();
+        assert_eq!(response.headers()[header::CONTENT_TYPE], expected);
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    }
+}

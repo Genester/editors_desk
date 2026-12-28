@@ -64,16 +64,32 @@ pub async fn upsert_provider(
         return Err(AppError::BadRequest("model cannot be empty".to_string()));
     }
 
-    let existing: Option<String> = sqlx::query_scalar(
-        "SELECT id FROM provider_profiles WHERE tenant_id = ?1 AND capability = ?2",
+    let existing: Option<(String, String)> = sqlx::query_as(
+        "SELECT id, base_url FROM provider_profiles WHERE tenant_id = ?1 AND capability = ?2",
     )
     .bind(LOCAL_TENANT_ID)
     .bind(capability)
     .fetch_optional(&state.pool)
     .await?;
 
+    // The key and consent were given to one server; never carry them to another.
+    let server_changed = existing
+        .as_ref()
+        .is_some_and(|(_, previous)| !same_server(previous, &base_url));
+
     let now = chrono::Utc::now().to_rfc3339();
-    let id = existing.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let id = existing
+        .map(|(id, _)| id)
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+
+    // Before the new address is saved, so no request can pair it with the old key.
+    if server_changed {
+        state
+            .secrets
+            .set(&id, None)
+            .await
+            .map_err(|error| AppError::Internal(format!("failed to remove API key: {error}")))?;
+    }
 
     let mut tx = db::begin_write(&state.pool).await?;
 
@@ -94,7 +110,8 @@ pub async fn upsert_provider(
     .execute(&mut *tx)
     .await?;
 
-    if let Some(consent) = body.consent {
+    let consent = body.consent.or(server_changed.then_some(false));
+    if let Some(consent) = consent {
         if consent {
             sqlx::query(
                 "UPDATE consents SET revoked_at = ?1
@@ -263,6 +280,13 @@ fn validate_capability(capability: &str) -> Result<&str, AppError> {
         _ => Err(AppError::BadRequest(format!(
             "unknown capability '{capability}'; expected vision, audio, or chat"
         ))),
+    }
+}
+
+fn same_server(left: &str, right: &str) -> bool {
+    match (Url::parse(left), Url::parse(right)) {
+        (Ok(left), Ok(right)) => left.origin() == right.origin(),
+        _ => false,
     }
 }
 
